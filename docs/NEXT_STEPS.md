@@ -1,17 +1,22 @@
 # 다음 할 일
 
-작업 현황과 남은 일을 기록한다. 마지막 갱신: 2026-11-26.
+작업 현황과 남은 일을 기록한다. 마지막 갱신: 2026-11-29.
 
 ## 현재 상태
 - **서비스**
   - CLI(`python -m scouting`): 스카우팅 전체 기능(검색, 프로필, 유사 선수, 추천 4방식, 백테스트, 워치리스트, 노트, 기준 돌파 `> ALL`/`> SOME`, 관리자)
   - GUI(`python -m scouting.gui`): 읽기 전용 선수 커리어 탐색기
-- **테스트**: `python -m pytest -q` 전체 통과(마지막 전체 실행 152개, 이후 GUI 회귀 테스트 1개 추가로 GUI 56개 통과)
+- **테스트**: `python -m pytest -q` 153개 전체 통과(2026-11-29, 새 clone 기준)
 - **실험**: `bench/results/SUMMARY.md`
   - 파생 계층이 원천 집계보다 16~6,237배 빠르고, 원천 집계와 결과가 같다.
   - 백테스트에서 시장가치 순위를 넘지 못했다.
 - **보고서**: `report/report.pdf` (영어, A4 6페이지)
 - **저장소**: https://github.com/wobeen/DB_TermProject (공개)
+- **재현 확인 완료(R-47, 2026-11-29)**: GitHub에서 새로 clone한 폴더에서 README 순서대로 실행했다.
+  - `setup_db.py`: 다운로드부터 스냅샷까지 9분 45초에 끝났고, FK 위반은 0건이었다.
+  - 기존 DB와 비교: 원천·파생 테이블 행 수가 모두 같고, `current`/`bt2018` 스냅샷의 z 합계와 월클 라벨 수도 같다.
+  - 이 clone에서 테스트 153개가 통과했고, CLI 로그인·검색·프로필과 GUI 검색·커리어 화면도 정상 동작했다.
+  - 이 과정에서 버그 하나를 고쳤다(`d370f60`): 데이터 서버가 Python 기본 User-Agent를 403으로 거부해 새 PC에서는 다운로드가 항상 실패하던 문제.
 
 ## 제출 전에 꼭 할 일
 1. **보고서에 이름·학번 넣기**
@@ -22,11 +27,11 @@
 2. **제출 방식 확인**: 강의자료(1~4번 PPT)에는 마감, 파일 형식, 제출 경로, 코드 제출 여부가 없다. e-class 공지나 조교 안내를 확인한다.
    - 보고서만 내면 `report/report.pdf`를 낸다.
    - 코드도 내면 GitHub 링크(공개됨)를 내거나, `data/`를 뺀 압축 파일을 낸다.
-3. **처음부터 재현 확인(R-47)**: 새 폴더에서 README 순서대로 끝까지 실행한 적이 아직 없다.
+3. ~~처음부터 재현 확인~~: 완료(위 "현재 상태" 참고). 다시 확인하려면 아래 순서대로 실행한다.
    ```bash
    git clone https://github.com/wobeen/DB_TermProject.git && cd DB_TermProject
    pip install -r requirements.txt
-   python scripts/setup_db.py          # 약 9분, 디스크 약 1.3GB
+   python scripts/setup_db.py          # 약 10분, 디스크 약 1.3GB
    python -m scouting create-admin admin --password admin1234
    python -m scouting.gui              # GUI
    python -m scouting                  # CLI
