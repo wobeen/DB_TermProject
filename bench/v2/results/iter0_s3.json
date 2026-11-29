@@ -1,0 +1,1062 @@
+{
+ "config": {
+  "level_method": "s1",
+  "growth_method": "s3",
+  "w_level": {
+   "time": 0.11783010634020347,
+   "stage": 0.27311940113466937,
+   "output": 0.18333494248592103,
+   "value": 0.29648917703763833,
+   "momentum": 0.11538444313047075,
+   "youth": 0.007943405435646537
+  },
+  "w_growth": {
+   "time": 0.08394364216004149,
+   "stage": 0.12362719738517373,
+   "output": 0.15647954202084674,
+   "value": 0.011082983150997346,
+   "momentum": 0.10404188530701154,
+   "youth": 0.20336674638101637
+  },
+  "k2": 25,
+  "k3": 25,
+  "pool_kinds": "same",
+  "s3_vector": [
+   "ms",
+   "ms_prev1",
+   "comp",
+   "output",
+   "uefa",
+   "club"
+  ],
+  "s2_vector": [
+   "ms",
+   "ms_prev1",
+   "ms_prev2",
+   "comp",
+   "comp_prev1",
+   "output",
+   "logv"
+  ],
+  "blocks": {
+   "time": [
+    "ms",
+    "sr",
+    "d_ms",
+    "n900_prior",
+    "ms_age_pct"
+   ],
+   "stage": [
+    "comp",
+    "uefa",
+    "club"
+   ],
+   "output": [
+    "output"
+   ],
+   "value": [
+    "logv"
+   ],
+   "momentum": [
+    "slope12",
+    "premium"
+   ],
+   "youth": [
+    "youth"
+   ]
+  }
+ },
+ "n_params": 7,
+ "train": {
+  "agg": {
+   "summer": {
+    "level_ap": 0.5256953429317791,
+    "level_ap_n": 11,
+    "level_p10": 0.38181818181818183,
+    "level_p10_n": 11,
+    "growth_rho": -0.0039410812225488265,
+    "growth_rho_n": 12,
+    "growth_p10": 0.1416666666666667,
+    "growth_p10_n": 12
+   },
+   "winter": {
+    "level_ap": 0.43731293603443955,
+    "level_ap_n": 10,
+    "level_p10": 0.3,
+    "level_p10_n": 10,
+    "growth_rho": 0.16406721130791665,
+    "growth_rho_n": 12,
+    "growth_p10": 0.19166666666666665,
+    "growth_p10_n": 12
+   },
+   "all": {
+    "level_ap": 0.4836084825044746,
+    "level_ap_n": 21,
+    "level_p10": 0.34285714285714286,
+    "level_p10_n": 21,
+    "growth_rho": 0.08006306504268391,
+    "growth_rho_n": 24,
+    "growth_p10": 0.16666666666666666,
+    "growth_p10_n": 24
+   }
+  },
+  "cohorts": [
+   {
+    "name": "bt2015",
+    "snapshot_id": 25,
+    "as_of": "2015-07-01",
+    "kind": "summer",
+    "pos": "GK",
+    "n_level": 17,
+    "n_level_pos": 0,
+    "n_growth": 17,
+    "level_ap": null,
+    "level_p10": null,
+    "growth_rho": -0.05538462587164612,
+    "growth_p10": 0.1
+   },
+   {
+    "name": "bt2015",
+    "snapshot_id": 25,
+    "as_of": "2015-07-01",
+    "kind": "summer",
+    "pos": "DF",
+    "n_level": 193,
+    "n_level_pos": 5,
+    "n_growth": 193,
+    "level_ap": 0.40499999999999997,
+    "level_p10": 0.4,
+    "growth_rho": 0.10684740850306308,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "bt2015",
+    "snapshot_id": 25,
+    "as_of": "2015-07-01",
+    "kind": "summer",
+    "pos": "MF",
+    "n_level": 185,
+    "n_level_pos": 7,
+    "n_growth": 184,
+    "level_ap": 0.4195685170619972,
+    "level_p10": 0.4,
+    "growth_rho": 0.11267088155895989,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "bt2015",
+    "snapshot_id": 25,
+    "as_of": "2015-07-01",
+    "kind": "summer",
+    "pos": "FW",
+    "n_level": 143,
+    "n_level_pos": 7,
+    "n_growth": 143,
+    "level_ap": 0.869047619047619,
+    "level_p10": 0.6,
+    "growth_rho": -0.10719919274479685,
+    "growth_p10": 0.0
+   },
+   {
+    "name": "bt2016",
+    "snapshot_id": 8,
+    "as_of": "2016-07-01",
+    "kind": "summer",
+    "pos": "GK",
+    "n_level": 24,
+    "n_level_pos": 1,
+    "n_growth": 24,
+    "level_ap": 0.5,
+    "level_p10": 0.1,
+    "growth_rho": -0.16220338752864732,
+    "growth_p10": 0.0
+   },
+   {
+    "name": "bt2016",
+    "snapshot_id": 8,
+    "as_of": "2016-07-01",
+    "kind": "summer",
+    "pos": "DF",
+    "n_level": 191,
+    "n_level_pos": 9,
+    "n_growth": 188,
+    "level_ap": 0.3234495080083315,
+    "level_p10": 0.2,
+    "growth_rho": 0.10513952830810068,
+    "growth_p10": 0.4
+   },
+   {
+    "name": "bt2016",
+    "snapshot_id": 8,
+    "as_of": "2016-07-01",
+    "kind": "summer",
+    "pos": "MF",
+    "n_level": 167,
+    "n_level_pos": 8,
+    "n_growth": 167,
+    "level_ap": 0.41330875948737084,
+    "level_p10": 0.3,
+    "growth_rho": 0.1561915582840507,
+    "growth_p10": 0.1
+   },
+   {
+    "name": "bt2016",
+    "snapshot_id": 8,
+    "as_of": "2016-07-01",
+    "kind": "summer",
+    "pos": "FW",
+    "n_level": 154,
+    "n_level_pos": 7,
+    "n_growth": 154,
+    "level_ap": 0.7026775826609714,
+    "level_p10": 0.5,
+    "growth_rho": -0.006416705466452534,
+    "growth_p10": 0.1
+   },
+   {
+    "name": "bt2017",
+    "snapshot_id": 5,
+    "as_of": "2017-07-01",
+    "kind": "summer",
+    "pos": "GK",
+    "n_level": 21,
+    "n_level_pos": 1,
+    "n_growth": 21,
+    "level_ap": 0.3333333333333333,
+    "level_p10": 0.1,
+    "growth_rho": 0.1623903950537966,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "bt2017",
+    "snapshot_id": 5,
+    "as_of": "2017-07-01",
+    "kind": "summer",
+    "pos": "DF",
+    "n_level": 192,
+    "n_level_pos": 9,
+    "n_growth": 192,
+    "level_ap": 0.4665419935534878,
+    "level_p10": 0.5,
+    "growth_rho": -0.1151224032432118,
+    "growth_p10": 0.1
+   },
+   {
+    "name": "bt2017",
+    "snapshot_id": 5,
+    "as_of": "2017-07-01",
+    "kind": "summer",
+    "pos": "MF",
+    "n_level": 173,
+    "n_level_pos": 8,
+    "n_growth": 173,
+    "level_ap": 0.790625,
+    "level_p10": 0.7,
+    "growth_rho": -0.12895885773543916,
+    "growth_p10": 0.1
+   },
+   {
+    "name": "bt2017",
+    "snapshot_id": 5,
+    "as_of": "2017-07-01",
+    "kind": "summer",
+    "pos": "FW",
+    "n_level": 157,
+    "n_level_pos": 6,
+    "n_growth": 157,
+    "level_ap": 0.5590964590964591,
+    "level_p10": 0.4,
+    "growth_rho": -0.11524757378836309,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "w2015",
+    "snapshot_id": 24,
+    "as_of": "2015-01-01",
+    "kind": "winter",
+    "pos": "GK",
+    "n_level": 16,
+    "n_level_pos": 0,
+    "n_growth": 16,
+    "level_ap": null,
+    "level_p10": null,
+    "growth_rho": 0.15106857454879147,
+    "growth_p10": 0.1
+   },
+   {
+    "name": "w2015",
+    "snapshot_id": 24,
+    "as_of": "2015-01-01",
+    "kind": "winter",
+    "pos": "DF",
+    "n_level": 168,
+    "n_level_pos": 7,
+    "n_growth": 168,
+    "level_ap": 0.2908598221897455,
+    "level_p10": 0.2,
+    "growth_rho": 0.2740373163796574,
+    "growth_p10": 0.3
+   },
+   {
+    "name": "w2015",
+    "snapshot_id": 24,
+    "as_of": "2015-01-01",
+    "kind": "winter",
+    "pos": "MF",
+    "n_level": 156,
+    "n_level_pos": 6,
+    "n_growth": 155,
+    "level_ap": 0.3033997611583818,
+    "level_p10": 0.2,
+    "growth_rho": 0.236811038107144,
+    "growth_p10": 0.3
+   },
+   {
+    "name": "w2015",
+    "snapshot_id": 24,
+    "as_of": "2015-01-01",
+    "kind": "winter",
+    "pos": "FW",
+    "n_level": 140,
+    "n_level_pos": 6,
+    "n_growth": 140,
+    "level_ap": 0.625,
+    "level_p10": 0.4,
+    "growth_rho": 0.15210459390379433,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "w2016",
+    "snapshot_id": 17,
+    "as_of": "2016-01-01",
+    "kind": "winter",
+    "pos": "GK",
+    "n_level": 18,
+    "n_level_pos": 0,
+    "n_growth": 18,
+    "level_ap": null,
+    "level_p10": null,
+    "growth_rho": -0.01189860479966696,
+    "growth_p10": 0.0
+   },
+   {
+    "name": "w2016",
+    "snapshot_id": 17,
+    "as_of": "2016-01-01",
+    "kind": "winter",
+    "pos": "DF",
+    "n_level": 176,
+    "n_level_pos": 8,
+    "n_growth": 175,
+    "level_ap": 0.420935359789849,
+    "level_p10": 0.3,
+    "growth_rho": 0.20399669590569877,
+    "growth_p10": 0.3
+   },
+   {
+    "name": "w2016",
+    "snapshot_id": 17,
+    "as_of": "2016-01-01",
+    "kind": "winter",
+    "pos": "MF",
+    "n_level": 167,
+    "n_level_pos": 7,
+    "n_growth": 167,
+    "level_ap": 0.181000481000481,
+    "level_p10": 0.1,
+    "growth_rho": 0.21451265461491015,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "w2016",
+    "snapshot_id": 17,
+    "as_of": "2016-01-01",
+    "kind": "winter",
+    "pos": "FW",
+    "n_level": 147,
+    "n_level_pos": 6,
+    "n_growth": 147,
+    "level_ap": 0.8201970443349754,
+    "level_p10": 0.5,
+    "growth_rho": 0.26891745904101977,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "w2017",
+    "snapshot_id": 11,
+    "as_of": "2017-01-01",
+    "kind": "winter",
+    "pos": "GK",
+    "n_level": 20,
+    "n_level_pos": 1,
+    "n_growth": 19,
+    "level_ap": 0.3333333333333333,
+    "level_p10": 0.1,
+    "growth_rho": -0.013175231837115543,
+    "growth_p10": 0.0
+   },
+   {
+    "name": "w2017",
+    "snapshot_id": 11,
+    "as_of": "2017-01-01",
+    "kind": "winter",
+    "pos": "DF",
+    "n_level": 158,
+    "n_level_pos": 7,
+    "n_growth": 153,
+    "level_ap": 0.23042771764576278,
+    "level_p10": 0.3,
+    "growth_rho": 0.2551050984546583,
+    "growth_p10": 0.3
+   },
+   {
+    "name": "w2017",
+    "snapshot_id": 11,
+    "as_of": "2017-01-01",
+    "kind": "winter",
+    "pos": "MF",
+    "n_level": 166,
+    "n_level_pos": 7,
+    "n_growth": 162,
+    "level_ap": 0.73495670995671,
+    "level_p10": 0.6,
+    "growth_rho": 0.17624516198095816,
+    "growth_p10": 0.3
+   },
+   {
+    "name": "w2017",
+    "snapshot_id": 11,
+    "as_of": "2017-01-01",
+    "kind": "winter",
+    "pos": "FW",
+    "n_level": 151,
+    "n_level_pos": 7,
+    "n_growth": 149,
+    "level_ap": 0.4330191309351572,
+    "level_p10": 0.3,
+    "growth_rho": 0.061081779395150054,
+    "growth_p10": 0.1
+   }
+  ]
+ },
+ "val": {
+  "agg": {
+   "summer": {
+    "level_ap": 0.5665203277078085,
+    "level_ap_n": 6,
+    "level_p10": 0.43333333333333335,
+    "level_p10_n": 6,
+    "growth_rho": 0.1620866874119375,
+    "growth_rho_n": 8,
+    "growth_p10": 0.225,
+    "growth_p10_n": 8
+   },
+   "winter": {
+    "level_ap": 0.5173792933378131,
+    "level_ap_n": 6,
+    "level_p10": 0.3666666666666667,
+    "level_p10_n": 6,
+    "growth_rho": 0.1686893777046469,
+    "growth_rho_n": 8,
+    "growth_p10": 0.3125,
+    "growth_p10_n": 8
+   },
+   "all": {
+    "level_ap": 0.5419498105228108,
+    "level_ap_n": 12,
+    "level_p10": 0.39999999999999997,
+    "level_p10_n": 12,
+    "growth_rho": 0.1653880325582922,
+    "growth_rho_n": 16,
+    "growth_p10": 0.26875,
+    "growth_p10_n": 16
+   }
+  },
+  "cohorts": [
+   {
+    "name": "bt2018",
+    "snapshot_id": 2,
+    "as_of": "2018-07-01",
+    "kind": "summer",
+    "pos": "GK",
+    "n_level": 11,
+    "n_level_pos": 0,
+    "n_growth": 11,
+    "level_ap": null,
+    "level_p10": null,
+    "growth_rho": 0.5890472368206178,
+    "growth_p10": 0.1
+   },
+   {
+    "name": "bt2018",
+    "snapshot_id": 2,
+    "as_of": "2018-07-01",
+    "kind": "summer",
+    "pos": "DF",
+    "n_level": 182,
+    "n_level_pos": 8,
+    "n_growth": 182,
+    "level_ap": 0.6693581780538302,
+    "level_p10": 0.6,
+    "growth_rho": 0.12122637396566258,
+    "growth_p10": 0.3
+   },
+   {
+    "name": "bt2018",
+    "snapshot_id": 2,
+    "as_of": "2018-07-01",
+    "kind": "summer",
+    "pos": "MF",
+    "n_level": 163,
+    "n_level_pos": 7,
+    "n_growth": 163,
+    "level_ap": 0.46746044653021407,
+    "level_p10": 0.3,
+    "growth_rho": 0.016612086811395078,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "bt2018",
+    "snapshot_id": 2,
+    "as_of": "2018-07-01",
+    "kind": "summer",
+    "pos": "FW",
+    "n_level": 144,
+    "n_level_pos": 7,
+    "n_growth": 144,
+    "level_ap": 0.591285479709125,
+    "level_p10": 0.5,
+    "growth_rho": 0.021943214897228773,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "bt2019",
+    "snapshot_id": 3,
+    "as_of": "2019-07-01",
+    "kind": "summer",
+    "pos": "GK",
+    "n_level": 19,
+    "n_level_pos": 0,
+    "n_growth": 19,
+    "level_ap": null,
+    "level_p10": null,
+    "growth_rho": 0.20026367842696197,
+    "growth_p10": 0.1
+   },
+   {
+    "name": "bt2019",
+    "snapshot_id": 3,
+    "as_of": "2019-07-01",
+    "kind": "summer",
+    "pos": "DF",
+    "n_level": 185,
+    "n_level_pos": 9,
+    "n_growth": 185,
+    "level_ap": 0.5134480766287832,
+    "level_p10": 0.4,
+    "growth_rho": 0.11326929500653062,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "bt2019",
+    "snapshot_id": 3,
+    "as_of": "2019-07-01",
+    "kind": "summer",
+    "pos": "MF",
+    "n_level": 162,
+    "n_level_pos": 7,
+    "n_growth": 162,
+    "level_ap": 0.4661865653702497,
+    "level_p10": 0.3,
+    "growth_rho": 0.10377591689266262,
+    "growth_p10": 0.5
+   },
+   {
+    "name": "bt2019",
+    "snapshot_id": 3,
+    "as_of": "2019-07-01",
+    "kind": "summer",
+    "pos": "FW",
+    "n_level": 149,
+    "n_level_pos": 7,
+    "n_growth": 149,
+    "level_ap": 0.6913832199546485,
+    "level_p10": 0.5,
+    "growth_rho": 0.1305556964744405,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "w2018",
+    "snapshot_id": 16,
+    "as_of": "2018-01-01",
+    "kind": "winter",
+    "pos": "GK",
+    "n_level": 11,
+    "n_level_pos": 0,
+    "n_growth": 11,
+    "level_ap": null,
+    "level_p10": null,
+    "growth_rho": 0.24601430569223082,
+    "growth_p10": 0.1
+   },
+   {
+    "name": "w2018",
+    "snapshot_id": 16,
+    "as_of": "2018-01-01",
+    "kind": "winter",
+    "pos": "DF",
+    "n_level": 177,
+    "n_level_pos": 8,
+    "n_growth": 168,
+    "level_ap": 0.486778107158542,
+    "level_p10": 0.4,
+    "growth_rho": 0.2623610598909714,
+    "growth_p10": 0.6
+   },
+   {
+    "name": "w2018",
+    "snapshot_id": 16,
+    "as_of": "2018-01-01",
+    "kind": "winter",
+    "pos": "MF",
+    "n_level": 167,
+    "n_level_pos": 8,
+    "n_growth": 159,
+    "level_ap": 0.3883083787528589,
+    "level_p10": 0.3,
+    "growth_rho": 0.227276416938671,
+    "growth_p10": 0.5
+   },
+   {
+    "name": "w2018",
+    "snapshot_id": 16,
+    "as_of": "2018-01-01",
+    "kind": "winter",
+    "pos": "FW",
+    "n_level": 137,
+    "n_level_pos": 4,
+    "n_growth": 134,
+    "level_ap": 0.2780448717948718,
+    "level_p10": 0.2,
+    "growth_rho": 0.12405083415085079,
+    "growth_p10": 0.2
+   },
+   {
+    "name": "w2019",
+    "snapshot_id": 13,
+    "as_of": "2019-01-01",
+    "kind": "winter",
+    "pos": "GK",
+    "n_level": 15,
+    "n_level_pos": 0,
+    "n_growth": 15,
+    "level_ap": null,
+    "level_p10": null,
+    "growth_rho": -0.05004470273579545,
+    "growth_p10": 0.0
+   },
+   {
+    "name": "w2019",
+    "snapshot_id": 13,
+    "as_of": "2019-01-01",
+    "kind": "winter",
+    "pos": "DF",
+    "n_level": 183,
+    "n_level_pos": 8,
+    "n_growth": 180,
+    "level_ap": 0.5946225208407412,
+    "level_p10": 0.5,
+    "growth_rho": 0.16638303191866402,
+    "growth_p10": 0.3
+   },
+   {
+    "name": "w2019",
+    "snapshot_id": 13,
+    "as_of": "2019-01-01",
+    "kind": "winter",
+    "pos": "MF",
+    "n_level": 162,
+    "n_level_pos": 7,
+    "n_growth": 161,
+    "level_ap": 0.41366473862272185,
+    "level_p10": 0.3,
+    "growth_rho": 0.17870846934190712,
+    "growth_p10": 0.4
+   },
+   {
+    "name": "w2019",
+    "snapshot_id": 13,
+    "as_of": "2019-01-01",
+    "kind": "winter",
+    "pos": "FW",
+    "n_level": 159,
+    "n_level_pos": 5,
+    "n_growth": 158,
+    "level_ap": 0.9428571428571428,
+    "level_p10": 0.5,
+    "growth_rho": 0.19476560643967555,
+    "growth_p10": 0.4
+   }
+  ]
+ },
+ "golden": {
+  "pos_level": [
+   10.8,
+   10,
+   24
+  ],
+  "ctl_level": [
+   22.4,
+   0,
+   5
+  ],
+  "pos_growth": [
+   92.5,
+   0,
+   24
+  ],
+  "ctl_growth": [
+   95.6,
+   0,
+   5
+  ],
+  "und_growth": [
+   79.0,
+   0,
+   6
+  ],
+  "und_level": [
+   35.0,
+   0,
+   6
+  ],
+  "pos_mv": [
+   11.5,
+   11,
+   24
+  ],
+  "ctl_mv": [
+   16.5,
+   1,
+   5
+  ],
+  "und_mv": [
+   37.4,
+   0,
+   6
+  ],
+  "players": [
+   {
+    "name": "Kylian Mbappé",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2017-01-01",
+    "mv_top_pct": 27.5,
+    "level_top_pct": 11.258278145695364,
+    "growth_top_pct": 92.71523178807946
+   },
+   {
+    "name": "Erling Haaland",
+    "role": "positive",
+    "note": "already priced at base (EUR 72M)",
+    "base": "summer",
+    "as_of": "2020-07-01",
+    "mv_top_pct": 3.6,
+    "level_top_pct": 4.3478260869565215,
+    "growth_top_pct": 97.10144927536231
+   },
+   {
+    "name": "Vinicius Junior",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2020-01-01",
+    "mv_top_pct": 7.9,
+    "level_top_pct": 20.77922077922078,
+    "growth_top_pct": 96.75324675324676
+   },
+   {
+    "name": "Jude Bellingham",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2021-01-01",
+    "mv_top_pct": 8.6,
+    "level_top_pct": 2.127659574468085,
+    "growth_top_pct": 97.16312056737588
+   },
+   {
+    "name": "Bukayo Saka",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2020-01-01",
+    "mv_top_pct": 27.8,
+    "level_top_pct": 35.714285714285715,
+    "growth_top_pct": 94.8051948051948
+   },
+   {
+    "name": "Pedri",
+    "role": "positive",
+    "note": "already priced at base (EUR 70M)",
+    "base": "winter",
+    "as_of": "2021-01-01",
+    "mv_top_pct": 7.9,
+    "level_top_pct": 6.382978723404255,
+    "growth_top_pct": 98.58156028368795
+   },
+   {
+    "name": "Jamal Musiala",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2022-01-01",
+    "mv_top_pct": 3.0,
+    "level_top_pct": 2.380952380952381,
+    "growth_top_pct": 100.0
+   },
+   {
+    "name": "Phil Foden",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2021-01-01",
+    "mv_top_pct": 1.4,
+    "level_top_pct": 4.25531914893617,
+    "growth_top_pct": 92.19858156028369
+   },
+   {
+    "name": "Eduardo Camavinga",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2020-01-01",
+    "mv_top_pct": 4.0,
+    "level_top_pct": 8.670520231213873,
+    "growth_top_pct": 94.79768786127168
+   },
+   {
+    "name": "Josko Gvardiol",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2022-01-01",
+    "mv_top_pct": 5.2,
+    "level_top_pct": 4.18848167539267,
+    "growth_top_pct": 91.09947643979058
+   },
+   {
+    "name": "Matthijs de Ligt",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2018-01-01",
+    "mv_top_pct": 25.0,
+    "level_top_pct": 11.299435028248588,
+    "growth_top_pct": 92.090395480226
+   },
+   {
+    "name": "Frenkie de Jong",
+    "role": "positive",
+    "note": "undervalued case",
+    "base": "winter",
+    "as_of": "2018-01-01",
+    "mv_top_pct": 35.2,
+    "level_top_pct": 20.95808383233533,
+    "growth_top_pct": 77.8443113772455
+   },
+   {
+    "name": "Trent Alexander-Arnold",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2018-01-01",
+    "mv_top_pct": 25.0,
+    "level_top_pct": 12.429378531073446,
+    "growth_top_pct": 76.27118644067797
+   },
+   {
+    "name": "Kai Havertz",
+    "role": "positive",
+    "note": "undervalued case",
+    "base": "summer",
+    "as_of": "2017-07-01",
+    "mv_top_pct": 24.8,
+    "level_top_pct": 16.56050955414013,
+    "growth_top_pct": 87.89808917197452
+   },
+   {
+    "name": "Rafael Leão",
+    "role": "positive",
+    "note": "",
+    "base": "summer",
+    "as_of": "2019-07-01",
+    "mv_top_pct": 28.0,
+    "level_top_pct": 21.333333333333332,
+    "growth_top_pct": 84.66666666666667
+   },
+   {
+    "name": "Khvicha Kvaratskhelia",
+    "role": "positive",
+    "note": "undervalued case",
+    "base": "winter",
+    "as_of": "2020-01-01",
+    "mv_top_pct": 55.0,
+    "level_top_pct": 55.84415584415584,
+    "growth_top_pct": 70.12987012987013
+   },
+   {
+    "name": "Florian Wirtz",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2021-01-01",
+    "mv_top_pct": 10.7,
+    "level_top_pct": 1.4184397163120568,
+    "growth_top_pct": 96.45390070921985
+   },
+   {
+    "name": "Rodrygo",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2020-01-01",
+    "mv_top_pct": 7.9,
+    "level_top_pct": 10.38961038961039,
+    "growth_top_pct": 97.40259740259741
+   },
+   {
+    "name": "Federico Valverde",
+    "role": "positive",
+    "note": "undervalued case",
+    "base": "winter",
+    "as_of": "2018-01-01",
+    "mv_top_pct": 39.6,
+    "level_top_pct": 49.10179640718563,
+    "growth_top_pct": 80.23952095808383
+   },
+   {
+    "name": "Declan Rice",
+    "role": "positive",
+    "note": "",
+    "base": "summer",
+    "as_of": "2018-07-01",
+    "mv_top_pct": 25.8,
+    "level_top_pct": 37.423312883435585,
+    "growth_top_pct": 88.34355828220859
+   },
+   {
+    "name": "Ousmane Dembélé",
+    "role": "positive",
+    "note": "undervalued case",
+    "base": "summer",
+    "as_of": "2016-07-01",
+    "mv_top_pct": 12.3,
+    "level_top_pct": 10.38961038961039,
+    "growth_top_pct": 99.35064935064935
+   },
+   {
+    "name": "Marcus Rashford",
+    "role": "positive",
+    "note": "",
+    "base": "winter",
+    "as_of": "2017-01-01",
+    "mv_top_pct": 9.4,
+    "level_top_pct": 9.933774834437086,
+    "growth_top_pct": 94.70198675496688
+   },
+   {
+    "name": "Gavi",
+    "role": "positive",
+    "note": "already priced at base (EUR 60M)",
+    "base": "winter",
+    "as_of": "2022-01-01",
+    "mv_top_pct": 4.2,
+    "level_top_pct": 2.9761904761904763,
+    "growth_top_pct": 83.92857142857143
+   },
+   {
+    "name": "Martin Ødegaard",
+    "role": "positive",
+    "note": "undervalued case",
+    "base": "winter",
+    "as_of": "2018-01-01",
+    "mv_top_pct": 55.3,
+    "level_top_pct": 62.874251497005986,
+    "growth_top_pct": 75.44910179640719
+   },
+   {
+    "name": "Moise Kean",
+    "role": "control",
+    "note": "hyped prospect that did not reach the top",
+    "base": "winter",
+    "as_of": "2018-01-01",
+    "mv_top_pct": 29.1,
+    "level_top_pct": 40.14598540145985,
+    "growth_top_pct": 89.05109489051095
+   },
+   {
+    "name": "Renato Sanches",
+    "role": "control",
+    "note": "Golden Boy 2016 then stalled",
+    "base": "winter",
+    "as_of": "2016-01-01",
+    "mv_top_pct": 59.9,
+    "level_top_pct": 38.32335329341317,
+    "growth_top_pct": 67.66467065868264
+   },
+   {
+    "name": "Ryan Sessegnon",
+    "role": "control",
+    "note": "hyped prospect that did not reach the top",
+    "base": "winter",
+    "as_of": "2019-01-01",
+    "mv_top_pct": 3.3,
+    "level_top_pct": 22.404371584699454,
+    "growth_top_pct": 97.81420765027322
+   },
+   {
+    "name": "Ansu Fati",
+    "role": "control",
+    "note": "injuries stalled growth",
+    "base": "summer",
+    "as_of": "2020-07-01",
+    "mv_top_pct": 11.7,
+    "level_top_pct": 10.869565217391305,
+    "growth_top_pct": 99.27536231884058
+   },
+   {
+    "name": "Reiss Nelson",
+    "role": "control",
+    "note": "hyped prospect that did not reach the top",
+    "base": "winter",
+    "as_of": "2019-01-01",
+    "mv_top_pct": 16.5,
+    "level_top_pct": 11.949685534591195,
+    "growth_top_pct": 95.59748427672956
+   },
+   {
+    "name": "Warren Zaïre-Emery",
+    "role": "pending",
+    "note": "3-year outcome window not complete yet",
+    "base": "summer",
+    "as_of": "2023-07-01",
+    "mv_top_pct": 17.2,
+    "level_top_pct": 24.85207100591716,
+    "growth_top_pct": 94.0828402366864
+   },
+   {
+    "name": "Lamine Yamal",
+    "role": "pending",
+    "note": "3-year outcome window not complete yet",
+    "base": "winter",
+    "as_of": "2024-01-01",
+    "mv_top_pct": 3.2,
+    "level_top_pct": 10.828025477707007,
+    "growth_top_pct": 100.0
+   }
+  ],
+  "line": "golden (chosen bases): level score positives median top 10.8% (10/24 in top 10%), controls 22.4% (0/5); growth score positives 92.5%, undervalued cases 79.0% (0/6), controls 95.6% | market value: positives 11.5%, undervalued 37.4%, controls 16.5%"
+ }
+}

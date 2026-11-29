@@ -1,0 +1,45 @@
+== train random
+summer levelAP 0.075 P@10 0.039 | growth rho 0.039 P@10 0.093  (n 11/12)
+winter levelAP 0.073 P@10 0.031 | growth rho -0.009 P@10 0.088  (n 10/12)
+all    levelAP 0.074 P@10 0.035 | growth rho 0.015 P@10 0.090  (n 21/24)
+== train mv_desc
+summer levelAP 0.572 P@10 0.355 | growth rho 0.084 P@10 0.008  (n 11/12)
+winter levelAP 0.421 P@10 0.270 | growth rho -0.085 P@10 0.017  (n 10/12)
+all    levelAP 0.500 P@10 0.314 | growth rho -0.001 P@10 0.013  (n 21/24)
+== train mv_asc
+summer levelAP 0.030 P@10 0.000 | growth rho -0.084 P@10 0.092  (n 11/12)
+winter levelAP 0.031 P@10 0.000 | growth rho 0.085 P@10 0.133  (n 10/12)
+all    levelAP 0.031 P@10 0.000 | growth rho 0.001 P@10 0.113  (n 21/24)
+== train v1_def1
+summer levelAP 0.168 P@10 0.145 | growth rho 0.025 P@10 0.042  (n 11/12)
+winter levelAP - P@10 - | growth rho - P@10 -  (n 0/0)
+all    levelAP 0.168 P@10 0.145 | growth rho 0.025 P@10 0.042  (n 11/12)
+== train v1_def2
+summer levelAP 0.210 P@10 0.145 | growth rho 0.048 P@10 0.033  (n 11/12)
+winter levelAP - P@10 - | growth rho - P@10 -  (n 0/0)
+all    levelAP 0.210 P@10 0.145 | growth rho 0.048 P@10 0.033  (n 11/12)
+== val random
+summer levelAP 0.064 P@10 0.040 | growth rho -0.016 P@10 0.073  (n 6/8)
+winter levelAP 0.064 P@10 0.050 | growth rho -0.032 P@10 0.073  (n 6/8)
+all    levelAP 0.064 P@10 0.045 | growth rho -0.024 P@10 0.073  (n 12/16)
+== val mv_desc
+summer levelAP 0.619 P@10 0.433 | growth rho -0.171 P@10 0.013  (n 6/8)
+winter levelAP 0.565 P@10 0.383 | growth rho -0.101 P@10 0.025  (n 6/8)
+all    levelAP 0.592 P@10 0.408 | growth rho -0.136 P@10 0.019  (n 12/16)
+== val mv_asc
+summer levelAP 0.027 P@10 0.000 | growth rho 0.171 P@10 0.163  (n 6/8)
+winter levelAP 0.026 P@10 0.000 | growth rho 0.101 P@10 0.212  (n 6/8)
+all    levelAP 0.027 P@10 0.000 | growth rho 0.136 P@10 0.188  (n 12/16)
+== val v1_def1
+summer levelAP 0.294 P@10 0.217 | growth rho -0.063 P@10 0.025  (n 6/8)
+winter levelAP - P@10 - | growth rho - P@10 -  (n 0/0)
+all    levelAP 0.294 P@10 0.217 | growth rho -0.063 P@10 0.025  (n 6/8)
+== val v1_def2
+summer levelAP 0.274 P@10 0.250 | growth rho -0.069 P@10 0.013  (n 6/8)
+winter levelAP - P@10 - | growth rho - P@10 -  (n 0/0)
+all    levelAP 0.274 P@10 0.250 | growth rho -0.069 P@10 0.013  (n 6/8)
+(48.7s)
+
+real	0m49.183s
+user	0m0.030s
+sys	0m0.000s

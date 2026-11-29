@@ -1,0 +1,43 @@
+{
+  "built": [
+    {
+      "name": "w2013",
+      "seconds": 1.4,
+      "partial": 5486,
+      "z": 0
+    },
+    {
+      "name": "bt2013",
+      "seconds": 1.0,
+      "partial": 0,
+      "z": 54407
+    },
+    {
+      "name": "w2014",
+      "seconds": 6.3,
+      "partial": 5537,
+      "z": 54407
+    },
+    {
+      "name": "bt2014",
+      "seconds": 7.0,
+      "partial": 0,
+      "z": 112780
+    },
+    {
+      "name": "w2015",
+      "seconds": 6.4,
+      "partial": 5277,
+      "z": 112780
+    },
+    {
+      "name": "bt2015",
+      "seconds": 4.7,
+      "partial": 0,
+      "z": 168766
+    }
+  ],
+  "db_bytes_before": 1529507840,
+  "db_bytes_after": 1594576896,
+  "growth_mb": 65.1
+}

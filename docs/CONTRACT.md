@@ -150,6 +150,43 @@
   - `recall = hits / (후보 중 정답 수)`. 정답 수가 0이면 NULL.
   - `k ≤ top_n`이어야 한다. 백테스트 run은 `top_n = 50`.
 
+### 4.5 유망주 추천기 v2 (`scouting/services/prospects.py`, `bench/v2/`)
+읽기 전용 점수 함수다. CLI와 GUI에는 아직 연결하지 않았다. 스키마 변경은 없다(`prospect_feature` 테이블은 필요 없었다. 스냅샷 하나의 신호 추출이 약 0.1초다).
+- **기준점(코호트)**: 스냅샷 × 포지션군. 시즌 시작 나이 21세 이하.
+  - 여름(as_of 7/1): 마지막 완료 시즌, 리그 900분 이상.
+  - 겨울(as_of 1/1): 진행 중 시즌의 `player_season_partial`, 리그 450분 이상.
+  - `bench/golden.py`의 코호트와 같다.
+- **신호**: `cohort_features`가 만든다. `v_player_season_asof_all`, `v_player_season_asof`, `date < as_of`인 `player_valuation`·`transfer`만 읽는다.
+  - 출전: 출전 비율, 선발 비율, 전 시즌 대비 변화, 이전 900분 시즌 수, (나이, 포지션군) 안 출전 비율 백분위
+  - 무대: comp_strength, UEFA 출전, 구단 수준(같은 시즌 주 소속 선수들의 as_of 직전 가치 평균)
+  - 기록: 포지션별 per90 지표를 코호트 안에서 z-score로 바꾸고 `metric_weight`로 가중 평균한다
+  - 시장: as_of 가치(log), 12개월 가치 변화(log 비), 마지막 이적료 / 당시 가치
+  - 나이: as_of 기준, 어릴수록 높다
+  - 모든 신호는 코호트 내 백분위로 바꾼다. 없으면 0.5다.
+- **점수** (`score_cohort(ctx, snapshot_id, pos, Config)`, 클수록 추천)
+  - S1: 블록 6개(time, stage, output, value, momentum, youth) 백분위 평균의 가중 합.
+  - S2: 같은 나이·포지션군의 과거 기준점 중 궤적 벡터가 가까운 k명의 결과 평균(level 적중률, 로그 성장).
+    - **누수 규칙**: 이웃의 결과 창 끝(as_of′+3년) ≤ as_of.
+    - `cohort_outcomes(..., visible_before=as_of)`가 창 끝이 더 늦으면 `ValueError`를 낸다.
+  - S3: 성과 벡터(시장 신호 제외)로 찾은 같은 나이 과거 k명의 "코호트 중앙값 대비 로그 가치" 평균 − 본인 값. 이웃은 as_of′ < as_of다.
+  - 점수를 합칠 때(`'s2+s3'`)는 코호트 내 백분위 평균을 쓴다.
+  - 순위 동점은 player_id 오름차순이다(`rank`).
+- **S1 가중치 보정**: rolling origin(`Config.s1_fit = "rolling"`, `rolling_s1_weights`).
+  - 기준점 as_of = A마다 train과 그 이전 기준점(as_of′ ≤ `fit_max_as_of` = 2017-07-01) 중 결과 창 끝 ≤ A인 것만 쓴다.
+  - 보정값은 블록 Spearman이다. level은 level_hit, growth는 코호트 내 로그 성장 백분위와 비교한다.
+  - static(한 번 보정)은 val/test에 미래 결과가 섞여 쓰지 않는다.
+- **최종 출력**(val에서 선택)
+  - level = 시장가치 내림차순(`level_method = "mv"`).
+  - growth = S2 + S3 순위 평균. k = 25, 같은 종류(여름/겨울) 풀.
+  - 설정 파일은 `bench/v2/configs/final_mv.json`.
+  - S1(rolling)은 설명용 점수다(`configs/final_rolling.json`). val level AP가 시장가치보다 낮아 level 순위기로 뽑히지 않았다(0.565 vs 0.592).
+- **검증기**(`bench/v2/validator.py`, 고정 규칙)
+  - level: 3년 내 최고 가치가 코호트 상위 5%. 지표는 AP와 P@10.
+  - growth: ln(최고/당시 가치). 지표는 Spearman ρ와 P@10(상위 10%).
+  - 결과 창 끝이 최대 시장가치 날짜보다 늦은 기준점은 뺀다.
+  - 분할은 as_of 기준으로 train / val / test로 나눈다.
+  - 결과와 반복 기록은 `bench/v2/ITERATIONS.md`, `bench/v2/results/summary.md`에 있다.
+
 ## 5. 기본 파라미터
 
 | 파라미터 | 기본값 |
