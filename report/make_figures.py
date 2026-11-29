@@ -1,5 +1,6 @@
-"""Draws report/figures/er.png (ER diagram) and perf.png (latency + backtest, from bench/results/*.csv)."""
-import csv, collections
+"""Draws report/figures/er.png (ER diagram), perf.png (latency from bench/results/*.csv + v2 growth ranking from
+bench/v2/results/*.json) and gui.png (three GUI screenshots side by side)."""
+import csv, json
 from pathlib import Path
 import matplotlib
 matplotlib.use("Agg")
@@ -84,7 +85,10 @@ def er():
 
 def perf():
     summ = list(csv.DictReader(open(ROOT / "bench/results/query_summary.csv")))
-    bt = list(csv.DictReader(open(ROOT / "bench/results/backtest.csv")))
+    v2 = ROOT / "bench/v2/results"
+    final = json.load(open(v2 / "final_mv.json", encoding="utf-8"))["test"]["agg"]["all"]
+    base = {m: d["agg"]["all"] for m, d in
+            json.load(open(v2 / "baselines_val_test_rerun.json", encoding="utf-8"))["test"].items()}
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.4, 2.35), gridspec_kw={"width_ratios": [1.15, 1]})
     qs = ["Q1", "Q2", "Q3"]; cfg = ["B1", "B2", "P"]
     colr = {"B1": "#9aa5b1", "B2": "#4c78a8", "P": "#e45756"}
@@ -98,18 +102,19 @@ def perf():
     a1.set_xticklabels(["Q1 season history", "Q2 cohort percentile", "Q3 k-NN (k=10)"], fontsize=6.5)
     a1.set_ylabel("median latency (ms, log)", fontsize=6.5); a1.tick_params(axis="y", labelsize=6)
     a1.legend(fontsize=6, ncol=3, loc="upper right"); a1.set_title("(a) Query latency", fontsize=7.5)
-    agg = collections.defaultdict(list)
-    for r in bt:
-        if r["k"] == "20" and r["pos_group"] != "GK":
-            agg[r["method"]].append(float(r["precision"]))
-    ms = ["random", "market_value", "similarity", "hybrid"]
-    vals = [sum(agg[m]) / len(agg[m]) for m in ms]
-    a2.bar(range(4), vals, color=["#9aa5b1", "#f58518", "#4c78a8", "#54a24b"])
-    for x, v in enumerate(vals):
-        a2.text(x, v + 0.008, f"{v:.3f}", ha="center", fontsize=6.5)
-    a2.set_xticks(range(4)); a2.set_xticklabels(["random", "market\nvalue", "similarity", "hybrid"], fontsize=6.5)
-    a2.set_ylabel("precision@20 (DF/MF/FW cells)", fontsize=6.5); a2.tick_params(axis="y", labelsize=6)
-    a2.set_ylim(0, 0.45); a2.set_title("(b) Backtest precision@20", fontsize=7.5)
+    ms = [("v2\nS2+S3", final), ("cheapest\nfirst", base["mv_asc"]), ("random", base["random"]),
+          ("market value\ndesc", base["mv_desc"])]
+    for i, (key, lab, col) in enumerate((("growth_rho", "Spearman ρ", "#4c78a8"), ("growth_p10", "P@10", "#f58518"))):
+        xs = [j + (i - 0.5) * 0.38 for j in range(len(ms))]
+        vals = [m[1][key] for m in ms]
+        a2.bar(xs, vals, 0.36, color=col, label=lab)
+        for x, v in zip(xs, vals):
+            a2.text(x, v + (0.008 if v >= 0 else -0.032), f"{v:.3f}", ha="center", fontsize=5.5)
+    a2.axhline(0, color="#555", lw=0.6)
+    a2.set_xticks(range(len(ms))); a2.set_xticklabels([m[0] for m in ms], fontsize=6.5)
+    a2.set_ylabel("test, mean over 28 cohorts", fontsize=6.5); a2.tick_params(axis="y", labelsize=6)
+    a2.set_ylim(-0.26, 0.36); a2.legend(fontsize=6, ncol=2, loc="upper right")
+    a2.set_title("(b) Growth ranking (v2 validator, test)", fontsize=7.5)
     for a in (a1, a2):
         for s in ("top", "right"):
             a.spines[s].set_visible(False)
@@ -118,13 +123,14 @@ def perf():
 
 
 def gui():
-    """Compose the Tkinter career-explorer figure: search screen (left) + career screen (right)."""
+    """Compose the Tkinter figure: search (left), career (middle), undervalued-prospects tab (right)."""
     from PIL import Image
-    a = Image.open(OUT / "gui_search.png").convert("RGB")
-    b = Image.open(OUT / "gui_career.png").convert("RGB")
+    shots = [Image.open(OUT / f).convert("RGB") for f in ("gui_search.png", "gui_career.png", "gui_undervalued.png")]
     gap = 40
-    out = Image.new("RGB", (a.width + b.width + gap, max(a.height, b.height)), "white")
-    out.paste(a, (0, 0)); out.paste(b, (a.width + gap, 0))
+    out = Image.new("RGB", (sum(s.width for s in shots) + gap * (len(shots) - 1), max(s.height for s in shots)), "white")
+    x = 0
+    for s in shots:
+        out.paste(s, (x, 0)); x += s.width + gap
     out = out.resize((out.width // 2, out.height // 2), Image.LANCZOS)
     out.save(OUT / "gui.png", optimize=True)
 

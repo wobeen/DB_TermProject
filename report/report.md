@@ -1,34 +1,36 @@
-# Finding the Next World-Class Player: A Snapshot-Based Derived Layer for Football Scouting in SQLite
+# Finding Undervalued Football Prospects: A Snapshot-Based Derived Layer and Leak-Free Evaluation in SQLite
+Author: NAME (Student ID: 00000000)
 
 ## Abstract
 
-Clubs spend large sums on youth prospects, yet prospect evaluation still rests heavily on individual scouts' judgement and on market value. We built a football scouting service on SQLite and Python that recommends the "next world-class" player by comparing a prospect's season record with the records of players who later became world-class at the same age. The key design is a derived layer (per-season facts, per-snapshot cohort z-scores and labels) keyed by a snapshot date, so that every recommendation is computed only from data visible at that date. On a 1.88M-appearance Transfermarkt database, the derived layer answers three scouting queries 16x to 6,237x faster than recomputing them from raw tables, with results identical to the raw path. A backtest shows that the similarity recommender is about 2.2x better than random but does not beat market value ranking, and we report this honestly. The cost is 116.5 MB of derived tables and a 14.3-second refresh per season.
+Clubs spend large sums on youth prospects, yet prospect evaluation still rests on scouts' judgement and market value. We built a football scouting service on SQLite and Python around a derived layer (per-season facts, per-snapshot cohort z-scores and labels) keyed by a snapshot date, so that every query sees only data visible at that date. On a 1.88M-appearance Transfermarkt database it answers three scouting queries 16x to 6,237x faster than raw recomputation, with identical results, for 116.5 MB of derived tables and a 14.3-second refresh per season. The same design makes prospect evaluation leak-free: winter snapshots from partial seasons, a date-based train/validation/test split, neighbours with closed outcome windows and rolling-origin fitting. For 3-year level, market value wins (test AP 0.791); for 3-year value growth, our ranker v2 beats every baseline on test (Spearman ρ 0.296 vs 0.206 for "cheapest first", P@10 0.289 vs 0.175) and drives a GUI tab of undervalued prospects.
 
 ## 1. Introduction
 
 **Why it matters.** Transfer fees run into the hundreds of millions of euros, and a prospect bought at 18 may become a star or a loss; the decision is made with sparse, noisy information.
 
-**The general problem.** Given a pool of young players and a history of past players who did or did not become world-class, rank today's prospects by their chance of following the same path. A database-backed service must answer interactively and evaluate itself without leaking future information into the past.
+**The general problem.** Given a pool of young players and the history of past players at the same age, rank today's prospects by how high they will rise and how much their value will grow. A database-backed service must answer interactively and evaluate itself without leaking future information into the past.
 
-**Previous approaches.** Traditional scouting relies on live observation and personal networks. *Moneyball*-style analytics and data-driven clubs such as Brentford and Brighton replaced part of this with statistical models, and commercial platforms such as Opta and Wyscout sell event-level data (passes, tackles, xG) with dashboards. Their data and models are proprietary. The de-facto public baseline is the **market-value ranking** (sort prospects by Transfermarkt valuation): cheap and strong, because it already aggregates crowd knowledge, so any new method must be compared against it.
+**Previous approaches.** Traditional scouting relies on live observation and personal networks; *Moneyball*-style analytics and clubs such as Brentford and Brighton added statistical models, and Opta and Wyscout sell proprietary event-level data (passes, tackles, xG). The de-facto public baseline is the **market-value ranking** (sort prospects by Transfermarkt valuation): cheap and strong, because it already aggregates crowd knowledge, so any new method must be compared against it.
 
-**Proposed scheme.** We store the raw Transfermarkt data in a normalized core layer, derive per-(player, season) facts and metrics, and standardise them into age-by-position cohort z-scores per *snapshot*. A recommender then runs in SQL: a weighted k-NN over z-scores finds each candidate's most similar past players at the same age, and the share of world-class neighbours is the score.
+**Proposed scheme.** We store the raw Transfermarkt data in a normalized core layer, derive per-(player, season) facts and metrics, and standardise them into age-by-position cohort z-scores per *snapshot*. Recommender v1 runs in SQL: a weighted k-NN over z-scores scores each candidate by the share of "world-class" neighbours of the same age. Because that label rests on arbitrary thresholds, v2 ranks each snapshot's under-21 cohort by two fixed-rule 3-year outcomes, *level* and *growth*.
 
-**Evaluation summary.** On the 20-player query sample, the derived layer gives median latencies of 0.25 ms (season history), 247.34 ms (cohort percentile) and 15.27 ms (k-NN), versus 1,529.88, 4,004.57 and 4,063.40 ms on raw tables without indexes: speedups of 6,236.8x, 16.2x and 266.2x, with identical results (all verification checks PASS). In the backtest (DF/MF/FW), precision@20 is 0.131 for random, 0.378 for market value, 0.294 for similarity and 0.344 for a hybrid: market value stays strongest.
+**Evaluation summary.** On the 20-player query sample, the derived layer gives median latencies of 0.25 ms (season history), 247.34 ms (cohort percentile) and 15.27 ms (k-NN), versus 1,529.88, 4,004.57 and 4,063.40 ms on raw tables without indexes: speedups of 6,236.8x, 16.2x and 266.2x, with identical results (all verification checks PASS). On the 2020-2023 test bases the validation-selected level ranker is market value (AP 0.791; v1 similarity 0.33-0.36), and v2's growth ranking reaches ρ 0.296 and P@10 0.289 against 0.206 and 0.175 for cheapest-first.
 
 **Outline.** Section 2 gives background, §3 the design and implementation, §4 the evaluation, §5 conclusions and limitations.
 
 **Contributions.**
 
 - **Analysis.** An on-pitch interval model reproduces recorded minutes within ±5 minutes for 99.989% of appearances, and we state which metrics cannot be built (no tackles, passes or xG).
-- **Design and implementation.** A three-layer SQLite design (raw, derived, service) whose snapshot-keyed derived tables prevent look-ahead leakage by construction, with the k-NN recommender and set-comparison queries implemented in SQL, a role-based CLI for the scouting workflow and a read-only Tkinter career explorer over the same service layer.
-- **Evaluation.** A comparison of raw (B1, B2) and derived (P) paths with EXPLAIN and cProfile evidence, refresh and storage cost, and a leakage-free backtest against random and market-value baselines, including the negative result.
+- **Design and implementation.** A three-layer SQLite design (raw, derived, service) with snapshot-keyed derived tables, the k-NN and set-comparison queries in SQL, a role-based CLI and a read-only Tkinter explorer with an undervalued-prospects tab.
+- **Leak-free evaluation design.** Snapshots and `*_asof` views, partial seasons for mid-season bases, a closed-outcome-window rule for neighbours and rolling-origin fitting; our review found and fixed a leak in the first, static fit.
+- **Evaluation.** Raw (B1, B2) versus derived (P) paths with EXPLAIN and cProfile evidence, refresh and storage cost, and a validation → test comparison of v2 with market value, cheapest-first, random and v1.
 
 ## 2. Background and Motivation
 
 **Scouting** is the process of identifying players whose future level exceeds their current reputation. We use the public Transfermarkt dataset (CC0, snapshot of 2026-07-06): 50,149 players, 87,744 games, 1,880,148 appearances, 1,255,088 game events and 656,301 market-value records after loading (`bench/results/env.json`). The 14 first-division leagues with consistent coverage span seasons 2012-2025; leagues added from 2024 have no appearance records and are excluded.
 
-**What exists.** Per appearance: minutes, goals, assists, cards; per game: lineups (available for about 99% of 2013-2025 appearances but 0% in 2012) and goal, card and substitution events with minutes; and dated market values. Team goal events match the game score in 99.74% of cases.
+**What exists.** Per appearance: minutes, goals, assists, cards; per game: lineups (about 99% of 2013-2025 appearances, 0% in 2012), goal, card and substitution events with minutes; dated market values. Team goal events match the game score in 99.74% of cases.
 
 **What does not exist.** There are no tackles, interceptions, passes, shots, saves or xG. Defenders and goalkeepers can only be described by playing time, results while on the pitch (goals against per 90, clean-sheet rate, goal difference) and league level. The motivation is therefore a *database* one: even with coarse data, a recommender needs expensive per-season aggregation over 1.9M rows and a time-consistent cohort definition, which a derived layer with snapshots provides.
 
@@ -36,7 +38,7 @@ Clubs spend large sums on youth prospects, yet prospect evaluation still rests h
 
 ### 3.1 Architecture
 
-The database has three layers. The **core layer** (9 tables, e.g. `player`, `game`, `appearance`, `game_event`, `player_valuation`) holds normalized raw data with CHECK, FK and STRICT-type constraints. The **derived layer** holds `player_season` (one row per player and season: age, minutes, on-pitch goals for/against, clean sheets, league strength), `player_season_metric` (11 metrics) and, per *snapshot*, `cohort_baseline`, `player_season_z` and `world_class_label`. The **service layer** holds users, watchlists, notes and recommendation runs with their evidence. On top, a Python **service package** (`scouting/services`) exposes every feature as a function, and two front ends call it. The Korean-language **CLI** (`python -m scouting`) carries the scouting workflow (search, profile, similar players, recommendation, backtest, watchlist, notes, breakout, admin). The Tkinter + matplotlib **GUI** (`python -m scouting.gui`) is a read-only career explorer built only on read-only service functions (`players.search_players_ext`, `transfer_history`, `career_seasons`, `data_cutoff`) and contains no SQL. A snapshot (`snapshot.as_of_date`) is a cut-off date: views such as `v_player_season_asof` expose only seasons ending before it, and all z-scores and labels carry `snapshot_id` in their primary key. A backtest at 2018-07-01 therefore cannot read 2019 data, which is enforced by the schema rather than by developer discipline. Refresh is explicit: `build_player_season` recomputes seasons, `build_snapshot` rebuilds one snapshot in a single transaction. Reproduce with `scripts/setup_db.py` (load, derive, two snapshots), `python -m scouting create-admin`, `python -m scouting` and `python bench/run_all.py`.
+The database has three layers. The **core layer** (9 tables, e.g. `player`, `game`, `appearance`, `game_event`, `player_valuation`) holds normalized raw data with CHECK, FK and STRICT-type constraints. The **derived layer** holds `player_season` (one row per player and season: age, minutes, on-pitch goals for/against, clean sheets, league strength), `player_season_metric` (11 metrics) and, per *snapshot*, `cohort_baseline`, `player_season_z`, `world_class_label` and (winter snapshots only) `player_season_partial`. The **service layer** holds users, watchlists, notes and recommendation runs with their evidence. On top, a Python **service package** (`scouting/services`) exposes every feature as a function, and two front ends call it: the Korean-language **CLI** (`python -m scouting`) for the scouting workflow, and the read-only Tkinter + matplotlib **GUI** (`python -m scouting.gui`), which contains no SQL. A snapshot (`snapshot.as_of_date`) is a cut-off date: views such as `v_player_season_asof` expose only seasons ending before it, and all z-scores and labels carry `snapshot_id` in their primary key, so leakage is prevented by the schema rather than by developer discipline. Refresh is explicit: `build_player_season` recomputes seasons, `build_snapshot` rebuilds one snapshot in a single transaction. Reproduce with `scripts/setup_db.py` (load, derive, two snapshots), `python -m scouting create-admin`, `python -m scouting` and `python bench/run_all.py`.
 
 ![w=0.58 Figure 1. ER diagram (PK/FK marked; NOT NULL/CHECK in `db/schema.sql`). 1:N: club-player, player-appearance; N:M: user-player via `watchlist`.](figures/er.png)
 
@@ -77,7 +79,7 @@ CREATE TABLE player_season_z (
 ) WITHOUT ROWID, STRICT;
 ```
 
-Defender and goalkeeper quality is mostly about goals conceded *while the player was on the pitch*, which the data does not record. We reconstruct a playing interval `(in, out]` per appearance: `in` = 0 for starters or the minute of the substitution-in event; `out` = the earlier of substitution-out and sending-off minute, else infinity. A goal at minute `m` counts for the player's team if `in < m <= out`. Starters come from the lineup table (season 2012: players with no substitution-in event). For 2018 league appearances the model reproduces `minutes_played` within ±5 minutes in **99.989%** (109,855 of 109,867) of cases (CONTRACT §1; the exploration-phase 99.996% excluded 2,855 appearances and is not used). The core of the SQL, copied from `pipeline/derive.py`:
+Defender and goalkeeper quality is mostly about goals conceded *while the player was on the pitch*, which the data does not record. We reconstruct a playing interval `(in, out]` per appearance: `in` = 0 for starters or the minute of the substitution-in event; `out` = the earlier of substitution-out and sending-off minute, else infinity. A goal at minute `m` counts for the player's team if `in < m <= out`. Starters come from the lineup table (season 2012: players with no substitution-in event). For 2018 league appearances the model reproduces `minutes_played` within ±5 minutes in **99.989%** (109,855 of 109,867) of cases (CONTRACT §1). The core of the SQL, copied from `pipeline/derive.py`:
 
 ```sql
 CREATE TEMP TABLE t_pitch AS
@@ -118,9 +120,34 @@ ranked AS (
     WHERE p.sw * 10 >= t.tw * 6 )
 ```
 
-The score is the inverse-distance-weighted share of world-class neighbours, `sum(is_wc/(d+0.1)) / sum(1/(d+0.1))`; `ix_psz_cohort` (snapshot_id, pos_group, age, metric_code, ...) is a covering index for the `pz` lookup. `hybrid` averages the percentile ranks of similarity score and market value.
+The score is the inverse-distance-weighted share of world-class neighbours, `sum(is_wc/(d+0.1)) / sum(1/(d+0.1))`; `ix_psz_cohort` (snapshot_id, pos_group, age, metric_code, ...) is a covering index for the `pz` lookup.
 
-### 3.5 DB connection, transactions and ALL/SOME
+### 3.5 Recommender v2 and the validator
+
+v2 (`scouting/services/prospects.py`, CONTRACT §4.5) ranks a *base*: one snapshot's under-21 cohort per position group, at 1 July (last completed season, ≥ 900 league minutes) or 1 January (season so far, ≥ 450). Signals (playing time, stage, output, value and its 12-month change, age) come only from `*_asof` views and from valuations and transfers dated before `as_of`, as cohort percentiles. **S1** is a Spearman-weighted sum of six signal-block percentiles; **S2** averages the 3-year outcome of the 25 past bases (same age, position, kind) nearest on a trajectory vector; **S3** is an undervaluation gap, the relative log value of the 25 past players nearest on performance (market signals excluded) minus the player's own. Growth = rank average of S2 and S3.
+
+**Validator and protocol.** `bench/v2/validator.py`, fixed before tuning, scores each cohort on *level* (is the peak value in [`as_of`, `as_of`+3y) in the top 5%? AP, P@10) and *growth* (ln(peak / value at `as_of`); Spearman ρ, P@10 for the top 10%). Bases are split by `as_of`: train 2015-17, validation 2018-19, test 2020-23. Each iteration changes one thing and is kept only if a primary val metric gains ≥ 0.01 and the other loses ≤ 0.01; after 3 iterations (S2+S3 kept, val ρ 0.177 → 0.239; two reverted) the loop stopped and test ran once (`bench/v2/ITERATIONS.md`).
+
+**Two leak rules.** (1) A past base is an S2 neighbour only if its outcome window has closed (`as_of`′ + 3 years ≤ `as_of`); `cohort_outcomes(..., visible_before=as_of)` raises an error otherwise. (2) S1 is fitted per base with a rolling origin, on training bases whose windows close before it. The first, static fit used outcomes up to 2020-07-01 everywhere; fixing it moved S1 level AP from 0.542 to 0.565 (val) and from 0.606 to 0.630 (test). Market value still wins on val (0.592 vs 0.565), so it is the final level output and S1 only explains. Rule (1) in `neighbour_pool`:
+
+```python
+        if need_outcome:
+            if plus_years(sn["as_of"], OUTCOME_YEARS) > as_of:
+                continue
+```
+
+**Winter snapshots.** `v_player_season_asof` admits a season only after it ends, and a running season's `player_season` row already counts later games, so a 1 January base would see last season only or a leaky full season. `player_season_partial` (key snapshot_id, player_id, season; deleted with its snapshot) counts only games before `as_of`, and one view merges both (`db/views.sql`, column lists condensed):
+
+```sql
+CREATE VIEW v_player_season_asof_all AS
+SELECT snapshot_id, player_id, season, age, pos_group, ..., comp_strength_eur, 0 AS is_partial
+FROM v_player_season_asof
+UNION ALL
+SELECT snapshot_id, player_id, season, age, pos_group, ..., comp_strength_eur, 1 AS is_partial
+FROM player_season_partial;
+```
+
+### 3.6 DB connection, transactions and ALL/SOME
 
 All code connects only through `scouting/db.py` (autocommit connection, foreign keys on, every write wrapped in `transaction`, which nests as SAVEPOINT; excerpt of `connect` and `transaction`, docstrings and the SAVEPOINT branch elided):
 
@@ -152,48 +179,46 @@ A recommendation run with its items and evidence is written inside one `with tra
 
 If `S` is empty, `x > ALL(S)` is vacuously true for every candidate, which would flag everyone. The query therefore adds `WHERE EXISTS (SELECT 1 FROM s WHERE s.age = cv.age)`, so ages with no world-class reference return nothing, and the CLI explains why. (`x > SOME(S)` is false on an empty set, so only ALL needs the guard.)
 
-### 3.6 CLI and GUI functions and execution results
+### 3.7 CLI and GUI functions and execution results
 
-`python -m scouting` (code in `scouting/cli/main.py`) has a scout menu (search, profile, similar players, recommendation, history, watchlist, notes, breakout) and an admin menu (data status, snapshot rebuild, definitions, backtest, roles), with Korean console text. Menu 3 runs the k-NN above (`report/console/menu3_similar.txt`, snapshot `current`, definition 1):
+`python -m scouting` (`scouting/cli/main.py`) has a scout menu (search, profile, similar players, recommendation, history, watchlist, notes, breakout) and an admin menu (data status, snapshot rebuild, definitions, backtest, roles). Menu 3 runs the k-NN above (`report/console/menu3_similar.txt`, snapshot `current`, definition 1):
 
 ```
-시즌 2025 기준 유사 선수 Top-5
 순위 |      ID | 이름                  | 시즌 | 나이 | 구단              | 거리  | 월클
    1 |  467720 | Youssoufa Moukoko     | 2022 |   17 | Borussia Dortmund | 1.078 | -
-   2 |  532826 | Mason Greenwood       | 2019 |   17 | Manchester United | 1.098 | O
 ```
 
 Menu 8 with `minutes_share`, FW, snapshot `current` returned no row for ALL (no candidate exceeds every world-class value of his age; e.g. 89 comparison values at age 20), and 84 for SOME. 
 ```
-FW / minutes_share / SOME 비교: 84명
 순위 |      ID | 이름            | 나이 |    값 | 비교 월클 수 | 월클 최댓값 | 월클 최솟값
    1 |  671735 | Jorg Schreuders |   20 | 0.925 |           89 |       0.934 |       0.003
 ```
 
 **User action to SQL.** Both front ends only call service functions:
 
-| Front end | User action | Service function | SQL (key clause) | Tables |
+| UI | User action | Service function | SQL (key clause) | Tables |
 |---|---|---|---|---|
 | GUI | search by name, nationality, club | `players.search_players_ext` | `name LIKE ? ESCAPE '\'`; `club_id IN (SELECT value FROM json_each(?))` | player, club, appearance, transfer |
 | GUI | open career, transfers | `career_seasons`, `transfer_history` | `GROUP BY g.season, a.club_id, a.competition_id`; `WHERE t.player_id = ? ORDER BY t.transfer_date` | appearance, game, game_lineup, transfer |
 | GUI | tenure column | `players.club_tenures` | `player_id IN (SELECT value FROM json_each(?))`, `MIN(date), MAX(date)` | transfer, appearance, player |
+| GUI | undervalued prospects tab | `prospects.undervalued_prospects` | `FROM v_player_season_asof_all WHERE is_partial = :partial`; `v.date < :as_of`; S2 pool: `plus_years(as_of′, 3) <= as_of` | player_season, player_season_partial, player_valuation, transfer, player, club |
 | CLI | profile percentiles | `players.cohort_percentiles` | `COUNT(*)`, `SUM(cm.value < ?)` over `v_player_season_asof` cohort | player_season_metric, metric_weight |
 | CLI | similar players | `players.similar_players` (`KNN_SQL`) | `ROW_NUMBER() OVER (PARTITION BY p.cand_id ORDER BY ...)` | player_season_z, metric_weight, world_class_label |
 | CLI | run recommendation | `recommend.run_recommendation` | `with transaction(conn):` run + items + evidence | recommendation_run, _item, _evidence |
 | CLI | breakout prospects | `recommend.breakout_prospects` | `NOT EXISTS (... s.value >= cv.value)` / `EXISTS (... s.value < cv.value)` | player_season_metric, world_class_label |
 | CLI | edit a note | `notes.update_note` | `UPDATE scouting_note SET ... WHERE note_id = ? AND user_id = ?` | scouting_note |
 
-![w=0.6 Figure 2. The Tkinter career explorer (`python -m scouting.gui`), a second front end over the same service layer as the CLI. Left: search by name, position, nationality and club played for. Right: career view with transfers, a per-season x club x competition table and charts. Real database.](figures/gui.png)
+![w=1.0 Figure 2. Tkinter explorer (`python -m scouting.gui`) on the real database. Left: search; middle: career view; right: undervalued-prospects tab (FW cohort, 2026-07-01 base, top 20 of 162, with reasons).](figures/gui.png)
 
-The GUI is read-only, needs no login, holds no SQL, and only formats the functions in the table above plus `data_cutoff` (window header). `career_seasons` for player 91845 takes a median of 9 ms on the real database (measured by the GUI worker). Long jobs run on a worker thread in `scouting/gui/common.py:BackgroundJobs`, which opens its **own SQLite connection** through `scouting.db.connect` (a sqlite3 connection must not be shared across threads); results return to the Tk thread through a queue.
+The GUI is read-only, needs no login, holds no SQL, and only formats the functions above plus `data_cutoff`. `career_seasons` for player 91845 takes a median of 9 ms on the real database. Long jobs run on a worker thread (`scouting/gui/common.py:BackgroundJobs`) with its **own SQLite connection** from `scouting.db.connect`, since a sqlite3 connection must not cross threads; results return via a queue. The undervalued tab scores a cohort there (4.3 s in Figure 2); its hindsight columns (actual 3-year peak and multiple) appear only for past bases with a closed window and are read after ranking, so they never feed the score.
 
-### 3.7 Disadvantages, stability and robustness
+### 3.8 Disadvantages, stability and robustness
 
-*Overhead.* The derived layer duplicates information. Its six tables take 116.5 MB (VACUUM difference) and the 15 `ix_` indexes add 301.2 MB (581.3 to 882.5 MB, +52%). `player_season_z` deliberately denormalizes `age` and `pos_group` to serve the k-NN index, so consistency depends on the build code writing both in one transaction. Data changes require refresh: one season costs 14.3 s (full rebuild of 2012-2025: 180.5 s, so 8%), and a snapshot rebuild costs 10.1 to 58.0 s (`bench/results/refresh.csv`). *Why this is acceptable.* The source is a static CC0 release (a new season at most yearly), so a refresh of about a minute is amortised over every query: one raw-path k-NN costs about 4 s, and a derived-path one 15 ms. Storage of 117 MB is 13% of the 882.5 MB database. *Robustness.* Constraints (STRICT types, CHECK, FK, UNIQUE) reject bad rows in the DB; SQLite has no `GRANT` or user accounts (unlike MySQL `GRANT` in the lecture example), so the scout/admin roles are enforced in the service layer: admin functions call `require_admin(conn, actor)`, and every note and watchlist `UPDATE`/`DELETE` carries `AND user_id = ?`; the CLI catches `IntegrityError` and malformed input without exiting. Known weaknesses from our code review (`docs/reviews/review_pipeline_app.md`): some read-only service calls trust the caller, and hybrid-formula tests are thin.
+*Overhead.* The derived layer duplicates information: its six tables take 116.5 MB (VACUUM difference) and the 15 `ix_` indexes add 301.2 MB (581.3 to 882.5 MB, +52%). `player_season_z` deliberately denormalizes `age` and `pos_group` for the k-NN index, so the build code must write both in one transaction. Refresh costs 14.3 s per season (full 2012-2025 rebuild: 180.5 s, so 8%) and 10.1 to 58.0 s per snapshot (`bench/results/refresh.csv`). *Why this is acceptable.* The source is a static CC0 release (at most a new season per year), so a refresh of about a minute is amortised over every query: a raw-path k-NN costs about 4 s, a derived-path one 15 ms. 117 MB is 13% of the 882.5 MB database. *Robustness.* Constraints (STRICT types, CHECK, FK, UNIQUE) reject bad rows; SQLite has no `GRANT` or user accounts (unlike MySQL), so the service layer enforces scout/admin roles: admin functions call `require_admin(conn, actor)`, and every note and watchlist `UPDATE`/`DELETE` carries `AND user_id = ?`; the CLI catches `IntegrityError` and malformed input without exiting. Known weaknesses (`docs/reviews/review_pipeline_app.md`): some read-only service calls trust the caller; hybrid-formula tests are thin.
 
 ## 4. Evaluation
 
-**Setup.** Windows 11 (10.0.26300), Intel64 Family 6 Model 189, 8 logical CPUs, Python 3.14.0, SQLite 3.50.4 (`env.json`). Sample: 20 players (seed 42, 5 per position group), season 2025, aged 16-21, at least 900 league minutes. Three configurations: **B1** = recompute from raw tables with all `ix_` indexes dropped; **B2** = raw path with indexes; **P** = derived tables plus indexes. Queries: Q1 season history, Q2 cohort percentile, Q3 k-NN (k=10). The raw path (`bench/raw_queries.py`) evaluates the §3.2 formulas in one `WITH` query; its results equal P (metric error <= 1e-9, same neighbours and labels): all eight verification checks PASS. *Deviation from the planned protocol:* raw-path Q2/Q3 used 1 warm-up and 5 runs per player instead of 3 + 30 (Q1/B1: 1 + 10) because one run takes seconds; P and Q1/B2 used 3 + 30. Q3/B1 with definition 2 was verified on 3 players only (about 50 s per query).
+**Setup.** Windows 11 (10.0.26300), Intel64 Family 6 Model 189, 8 logical CPUs, Python 3.14.0, SQLite 3.50.4 (`env.json`). Sample: 20 players (seed 42, 5 per position group), season 2025, aged 16-21, at least 900 league minutes. Configurations: **B1** = recompute from raw tables with all `ix_` indexes dropped; **B2** = raw path with indexes; **P** = derived tables plus indexes. Queries: Q1 season history, Q2 cohort percentile, Q3 k-NN (k=10). The raw path (`bench/raw_queries.py`) evaluates the §3.2 formulas in one `WITH` query and matches P (metric error <= 1e-9, same neighbours and labels): all eight verification checks PASS. *Deviation from plan:* raw-path Q2/Q3 used 1 warm-up + 5 runs per player (Q1/B1: 1 + 10) instead of 3 + 30, as one run takes seconds; P and Q1/B2 used 3 + 30; Q3/B1 with definition 2 was verified on 3 players only (about 50 s per query).
 
 **Latency.** Median (p95) in ms, with speedup over B1:
 
@@ -203,27 +228,32 @@ The GUI is read-only, needs no login, holds no SQL, and only formats the functio
 | Q2 cohort percentile | 4,004.57 (4,458.73) | 3,056.09 (3,581.21), 1.3x | 247.34 (302.52), 16.2x |
 | Q3 k-NN | 4,063.40 (4,408.22) | 3,135.54 (3,630.22), 1.3x | 15.27 (21.05), 266.2x |
 
-![w=0.68 Figure 3. (a) Median query latency, log scale (`query_summary.csv`). (b) Backtest precision@20, mean over DF/MF/FW cells (`backtest.csv`).](figures/perf.png)
+![w=0.68 Figure 3. (a) Median query latency, log scale (`query_summary.csv`). (b) Growth ranking on the 28 test cohorts: Spearman ρ and P@10 (`bench/v2/results/final_mv.json`, `baselines_val_test_rerun.json`).](figures/perf.png)
 
 **Why P is faster (EXPLAIN, cProfile).** In B1, `EXPLAIN QUERY PLAN` shows full scans (`SCAN a`, `SCAN seasons`, `SCAN pairs`) and temporary `AUTOMATIC INDEX` builds, 16, 17 and 25 for Q1, Q2 and Q3. Indexes in B2 turn these into `SEARCH ... USING INDEX ix_appearance_player_date`, but the interval and cohort aggregation is still recomputed per query (automatic indexes: 11, 12, 20), which is why Q2 and Q3 gain only 1.3x. In P, no raw table is touched: Q3's plan uses `SEARCH z USING PRIMARY KEY (snapshot_id=? AND player_id=? AND season=? AND metric_code=?)` and `SEARCH pz USING COVERING INDEX ix_psz_cohort (snapshot_id=? AND pos_group=? ...)` (one automatic index). cProfile of one `similarity` recommendation (84 FW candidates, 0.975 s total) attributes 0.941 s to 6 calls of `sqlite3.Connection.execute`; Python code is small (`knn.py:knn` 0.019 s, `executemany` 0.006 s, `math.sqrt` 2,100 calls). A raw-path Q3 (B1) spends 3.075 s of 3.077 s in 2 `execute` calls: the bottleneck is the number of rows SQL touches, which the derived layer reduces. Q2 keeps 247 ms because it counts over a whole age-position cohort per metric.
 
 **Refresh cost.** `build_player_season`: 14.3 s for 2025 (runs 16.3, 14.3, 13.5 s), 180.5 s for 2012-2025. `build_snapshot(current)`: 58.0 s alone (21.8 s after a full rebuild); `bt2018`: 10.1 s.
 
-**Backtest versus baselines (R-20).** For snapshots 2018-07-01, 2019-07-01 and 2020-07-01 we recommend the top 50 players aged at most 21 with at least 900 minutes per position group and world-class definition, using only data visible at the snapshot, and score against players who are world-class in the `current` snapshot (2026-07-07). Definition 1 is peak market value of at least €50M (GK €30M); definition 2 is three big-5 league regular seasons plus 900 CL minutes. Random is the mean of 10 seeds. Goalkeepers have 5 to 10 candidates and 1 to 2 positives per cell, so precision@20 equals positives/20 for every method and carries no information; we report DF/MF/FW (18 cells):
+**Prospect ranking versus baselines (R-20).** Validator metrics (§3.5), mean over cohorts (snapshot x position group), validation → test; 25 level and 28 growth test cohorts (`bench/v2/results/summary.md`). v1 (world-class def 1: peak value ≥ €50M; def 2: big-5 regular plus CL minutes) has summer bases only:
 
-| Method | P@20 | P@50 | R@20 | R@50 | W/T/L vs market value |
-|---|---|---|---|---|---|
-| random | 0.131 | 0.126 | 0.235 | 0.567 | - |
-| market_value | 0.378 | 0.211 | 0.696 | 0.949 | - |
-| similarity | 0.294 | 0.186 | 0.546 | 0.847 | 3 / 3 / 12 |
-| hybrid | 0.344 | 0.206 | 0.638 | 0.930 | 3 / 5 / 10 |
+| Method | Level AP | Level P@10 | Growth ρ | Growth P@10 |
+|---|---|---|---|---|
+| **v2 final** (level: market value; growth: S2+S3) | 0.592 → **0.791** | 0.408 → **0.448** | 0.239 → **0.296** | 0.250 → **0.289** |
+| S1 rolling (explanatory) | 0.565 → 0.630 | 0.417 → 0.372 | - | - |
+| market value desc | 0.592 → 0.791 | 0.408 → 0.448 | -0.136 → -0.206 | 0.019 → 0.011 |
+| market value asc ("cheapest first") | 0.027 → 0.029 | 0.000 → 0.000 | 0.136 → 0.206 | 0.188 → 0.175 |
+| random (10 seeds) | 0.064 → 0.091 | 0.045 → 0.046 | -0.024 → 0.009 | 0.073 → 0.094 |
+| v1 similarity, def 1 | 0.294 → 0.330 | 0.217 → 0.191 | -0.063 → -0.009 | 0.025 → 0.033 |
+| v1 similarity, def 2 | 0.274 → 0.363 | 0.250 → 0.218 | -0.069 → -0.061 | 0.013 → 0.025 |
 
-Including GK the means are 0.117, 0.302, 0.240 and 0.277 (24 cells; similarity vs market value 3/9/12). **Market value is the strongest baseline.** The similarity method is about 2.2x better than random (0.294/0.131) but loses to market value, and combining both closes part of the gap without overtaking it. By definition (DF/MF/FW), market value beats similarity on both: 0.311 vs 0.256 for definition 1 and 0.444 vs 0.333 for the less circular definition 2 (computed from `backtest.csv`). Market value shares its variable with definition 1, which favours it, but it also wins on definition 2. Likely causes are the missing event data, which makes z-profiles hard to tell apart, and valuations that already reflect scouts' knowledge. DF/MF/FW cells have only 5 to 17 positives each, no confidence intervals were computed, and the three snapshots are not independent.
+**The level result is the market's:** the val-selected level ranker is market value, S1 only explains it, and v1 reaches 0.330/0.363. **v2's contribution is the undervalued ranking:** test growth ρ 0.296 vs 0.206 for cheapest-first and P@10 0.289 vs 0.175, while expensive-first correlates negatively with growth (-0.206). Summer vs winter bases: test growth ρ 0.217 vs 0.354 (cheapest-first 0.152, 0.247), level AP 0.765 vs 0.812.
+
+**Golden set (sanity check only).** `bench/golden_players.csv` (24 later world-class players, 5 controls, 2 pending) was picked with hindsight and never used for decisions (`bench/results/golden_summary.md`). The level label marks 17/24 positives at summer and 19/24 at winter-first bases vs 0/5 controls (threshold chosen after seeing the set). Winter bases catch 19 positives 6 months earlier, 16 cheaper (Pedri €30M vs €70M, Bellingham €27M vs €55M). Growth misses the six famous undervalued cases (v2 `summary.md`: median top 39.2%, 0/6 in the top 10%).
 
 ## 5. Conclusion
 
-**Findings.** (1) A snapshot-keyed derived layer is an effective database design for scouting analytics: 16.2x to 6,236.8x faster than raw recomputation with identical results, at 117 MB and about 14 s per season refresh, and it makes look-ahead leakage structurally impossible. (2) Indexes alone are not enough (B2: 100.3x for Q1, 1.3x for Q2 and Q3). (3) The recommender is a real signal (about 2.2x random) but not a better one than market value; we report this negative result unadjusted.
+**Findings.** (1) A snapshot-keyed derived layer is an effective database design for scouting analytics: 16.2x to 6,236.8x faster than raw recomputation with identical results, at 117 MB and about 14 s per season refresh, and it makes look-ahead leakage structurally impossible. (2) Indexes alone are not enough (B2: 100.3x for Q1, 1.3x for Q2 and Q3). (3) Leak-free evaluation needs schema support (partial seasons) plus closed-window and rolling-origin rules. (4) For level, market value wins; v2's contribution is the undervalued ranking (test ρ 0.296 vs 0.206).
 
-**Limitations.** The data has no event-level statistics, so GK and defender profiles rest on on-pitch goals and playing time; world-class definitions and thresholds are arbitrary; the backtest has few positives, right-censored outcomes and no significance tests; parameters (k=25, pool lag 3) were not tuned.
+**Limitations.** No event-level statistics, so GK and defender profiles rest on on-pitch goals and playing time; outcomes are later market values; the top-5% level threshold was chosen after seeing the golden set; v2 misses its famous undervalued cases (median top 39%); only 3 loop iterations ran; no significance tests.
 
-**What could be done better.** Add event data (e.g. xG) to sharpen the z-profiles; learn metric weights inside SQL; update snapshots incrementally; add confidence intervals; and tighten service-layer permission checks.
+**What could be done better.** Add event data (e.g. xG); add a small S1 residual to market value for level; update snapshots incrementally; add confidence intervals; tighten service-layer permission checks.
