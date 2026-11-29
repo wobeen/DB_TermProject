@@ -1,0 +1,32 @@
+player_id,name,role,base_season,note,pos_group,in_cohort,cohort_n,value_at_base_m,peak_3y_m,growth_3y,level_top_pct,growth_top_pct,mv_top_pct,sim1_top_pct,sim2_top_pct,excluded_def1,excluded_def2
+342229,Kylian Mbappé,positive,2016,,FW,1,157,35.0,200.0,5.71,0.6,17.8,1.9,17.8,19.1,0,0
+418560,Erling Haaland,positive,2019,already priced at base (EUR 72M),FW,1,138,72.0,180.0,2.5,1.4,27.7,3.6,100.0,100.0,1,0
+371998,Vinicius Junior,positive,2019,,FW,1,138,45.0,150.0,3.33,2.2,17.5,9.5,10.9,58.0,1,0
+581678,Jude Bellingham,positive,2020,,MF,1,165,55.0,180.0,3.27,0.6,21.2,4.2,24.2,21.2,1,0
+433177,Bukayo Saka,positive,2019,,FW,1,138,20.0,120.0,6.0,3.6,10.2,22.6,5.8,12.3,0,0
+683840,Pedri,positive,2020,already priced at base (EUR 70M),MF,1,165,70.0,100.0,1.43,5.5,49.7,1.8,26.7,18.2,1,0
+580195,Jamal Musiala,positive,2021,,MF,1,162,65.0,140.0,2.15,2.5,40.7,2.5,9.9,8.6,1,0
+406635,Phil Foden,positive,2020,,MF,1,165,80.0,150.0,1.88,1.2,39.4,0.6,2.4,1.8,1,0
+640428,Eduardo Camavinga,positive,2019,,MF,1,154,37.5,85.0,2.27,3.2,32.5,4.5,31.8,100.0,0,0
+475959,Josko Gvardiol,positive,2021,,DF,1,199,35.0,80.0,2.29,1.0,34.7,3.0,3.5,2.0,0,0
+326031,Matthijs de Ligt,positive,2017,,DF,1,183,40.0,75.0,1.88,1.6,49.5,1.6,100.0,100.0,0,0
+326330,Frenkie de Jong,positive,2017,undervalued case,MF,1,163,7.0,90.0,12.86,1.8,3.1,34.4,100.0,100.0,0,0
+314353,Trent Alexander-Arnold,positive,2017,,DF,1,183,25.0,110.0,4.4,0.5,19.8,6.0,6.0,14.8,0,0
+309400,Kai Havertz,positive,2016,undervalued case,FW,1,157,8.0,90.0,11.25,3.8,7.0,24.8,3.8,3.8,0,0
+357164,Rafael Leão,positive,2018,,FW,1,150,15.0,70.0,4.67,8.1,12.1,28.0,24.0,39.3,0,0
+502670,Khvicha Kvaratskhelia,positive,2019,undervalued case,FW,1,138,2.3,85.0,36.96,9.4,0.7,65.7,42.8,36.2,0,0
+598577,Florian Wirtz,positive,2020,,MF,1,165,45.0,130.0,2.89,1.8,23.6,4.8,23.6,17.6,0,0
+412363,Rodrygo,positive,2019,,FW,1,138,45.0,100.0,2.22,5.8,38.0,9.5,21.0,100.0,1,0
+369081,Federico Valverde,positive,2017,undervalued case,MF,1,163,6.0,70.0,11.67,4.3,4.3,39.3,100.0,100.0,0,0
+357662,Declan Rice,positive,2017,,MF,1,163,10.0,65.0,6.5,6.1,7.4,25.8,100.0,100.0,0,0
+288230,Ousmane Dembélé,positive,2015,undervalued case,FW,1,154,12.0,120.0,10.0,1.9,6.5,12.3,100.0,100.0,0,0
+258923,Marcus Rashford,positive,2016,,FW,1,157,18.0,80.0,4.44,5.1,22.9,8.9,8.9,2.5,0,0
+646740,Gavi,positive,2021,already priced at base (EUR 60M),MF,1,162,60.0,90.0,1.5,4.9,63.0,3.7,42.0,37.7,1,0
+316264,Martin Ødegaard,positive,2017,undervalued case,MF,1,163,4.0,50.0,12.5,12.9,3.7,47.2,31.3,40.5,0,0
+364135,Moise Kean,control,2017,hyped prospect that did not reach the top,FW,1,144,12.0,40.0,3.33,20.1,18.1,29.2,17.4,38.9,0,0
+258027,Renato Sanches,control,2015,Golden Boy 2016 then stalled,MF,1,167,20.0,30.0,1.5,17.4,64.1,4.2,100.0,100.0,0,0
+392775,Ryan Sessegnon,control,2018,hyped prospect that did not reach the top,DF,1,185,35.0,35.0,1.0,11.4,86.5,5.4,29.2,34.1,0,0
+466810,Ansu Fati,control,2019,injuries stalled growth,FW,1,138,36.0,80.0,2.22,11.6,38.0,11.7,13.8,100.0,0,0
+340325,Reiss Nelson,control,2021,hyped prospect that did not reach the top,FW,1,130,6.5,18.0,2.77,43.8,28.5,50.0,100.0,38.5,0,0
+810092,Warren Zaïre-Emery,pending,2022,3-year outcome window not complete yet,MF,1,169,20.0,,,,,17.2,20.7,27.2,0,0
+937958,Lamine Yamal,pending,2023,3-year outcome window not complete yet,FW,1,158,90.0,,,,,1.3,,,1,0
