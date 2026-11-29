@@ -10,6 +10,8 @@ from pathlib import Path
 DATASET_URL = "https://pub-e682421888d945d684bcae8890b0ec20.r2.dev/data/transfermarkt-datasets.zip"
 DATASET_SHA256 = "ae2270f7820e09329c423a12562f4494e237d0dc1a4624cff21df050e79d5a18"
 ZIP_NAME = "transfermarkt-datasets.zip"
+# 데이터 호스트(R2)는 urllib 기본 User-Agent("Python-urllib/x.y")를 403으로 거부한다.
+USER_AGENT = "DB_TermProject-setup/1.0 (+https://github.com/wobeen/DB_TermProject)"
 REQUIRED = (
     "appearances", "club_games", "clubs", "competitions", "countries", "game_events",
     "game_lineups", "games", "national_teams", "player_valuations", "players", "transfers",
@@ -52,7 +54,8 @@ def ensure_dataset(raw_dir: Path = Path("data/raw")) -> Path:
             _extract(zip_path, tm)
         return tm
     tmp = zip_path.with_suffix(".zip.part")
-    with urllib.request.urlopen(DATASET_URL, timeout=120) as resp, tmp.open("wb") as out:
+    request = urllib.request.Request(DATASET_URL, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(request, timeout=120) as resp, tmp.open("wb") as out:
         while chunk := resp.read(1 << 20):
             out.write(chunk)
     digest = _sha256(tmp)
