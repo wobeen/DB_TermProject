@@ -1,4 +1,7 @@
-"""Capture the two GUI report figures (search, career) from a DB copy, DPI-aware."""
+"""Capture the GUI report figures (search, career, 저평가 유망주) from a DB copy, DPI-aware.
+
+--prospects-only: 저평가 유망주 탭 두 장만 찍는다.
+"""
 
 from __future__ import annotations
 
@@ -57,7 +60,23 @@ def grab(root, path):
     print(f"{path}: {image.size[0]}x{image.size[1]}")
 
 
+def capture_prospects(app, root, out):
+    """저평가 유망주: bt2026 공격수 첫 행(보고서), 과거 겨울 w2019 공격수 + 사후 열(커밋하지 않음)."""
+    app.show_prospects()
+    view = app.prospects
+    wait(root, lambda: bool(view.tree.get_children()) and view.current is not None)
+    assert view.base()["name"] == "bt2026" and view.pos.get() == "FW", view.base_var.get()
+    view.tree.selection_set(view.tree.get_children()[0])
+    capture(root, out / "gui_undervalued.png")
+    assert view.select_base("w2019")
+    view.run()
+    wait(root, lambda: view.current == (view.base()["snapshot_id"], "FW") and bool(view.tree.get_children()))
+    assert "peak" in view.tree.cget("displaycolumns")
+    capture(root, ROOT / "data" / "tasks" / "gui_undervalued_w2019.png")
+
+
 def main():
+    prospects_only = "--prospects-only" in sys.argv[1:]
     source = db.db_path()
     out = ROOT / "report" / "figures"
     if not source.is_file():
@@ -73,6 +92,10 @@ def main():
         root.lift()
         root.focus_force()
         root.update()
+        if prospects_only:
+            capture_prospects(app, root, out)
+            app.close()
+            return
 
         # 이름 연관검색어 팝업 ("son") — 저장소에 커밋하지 않는다
         entry, auto = app.search.name_entry, app.search.name_auto
@@ -135,6 +158,7 @@ def main():
         wait(root, lambda: app.career.card is not None and "Oblak" in app.career.card["name"])
         app.career.toggle_all()
         capture(root, ROOT / "data" / "tasks" / "gui_oblak.png")
+        capture_prospects(app, root, out)
         app.close()
 
 

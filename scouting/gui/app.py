@@ -20,7 +20,7 @@ enable_dpi_awareness()
 
 class ScoutingApp:
     def __init__(self, root: tk.Tk, db_path=None):
-        from .views import CareerView, SearchView
+        from .views import CareerView, ProspectsView, SearchView
 
         self.root = root
         self.dpi = configure_tk_scaling(root)
@@ -48,6 +48,15 @@ class ScoutingApp:
         band = ttk.Frame(root, style="Band.TFrame")
         band.pack(fill="x")
         ttk.Label(band, text=logic.TITLE, style="Band.TLabel").pack(side="left", padx=14, pady=8)
+        tabs = ttk.Frame(band, style="Band.TFrame")
+        tabs.pack(side="left", padx=(10, 0), fill="y")
+        self.tab_buttons = {}
+        for key, text, command in (("search", "선수 검색", self.show_search),
+                                   ("prospects", logic.PROSPECTS_TITLE, self.show_prospects)):
+            button = ttk.Button(tabs, text=text, style="TabOff.TButton", command=command, takefocus=0)
+            button.pack(side="left", fill="y", padx=(0, 2))
+            self.tab_buttons[key] = button
+        self.origin = "search"            # 커리어 화면의 '돌아가기'가 갈 곳
         ttk.Label(band, text=logic.banner_text(self.cutoff), style="BandSmall.TLabel").pack(
             side="right", padx=14)
 
@@ -59,7 +68,8 @@ class ScoutingApp:
         self.stage.pack(fill="both", expand=True)
         self.search = SearchView(self, self.stage)
         self.career = CareerView(self, self.stage)
-        for view in (self.search, self.career):
+        self.prospects = ProspectsView(self, self.stage)
+        for view in (self.search, self.career, self.prospects):
             view.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.jobs = BackgroundJobs(root, self.db_path, self.set_status)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -72,17 +82,35 @@ class ScoutingApp:
         self.tree_font = body
 
     # --- navigation -------------------------------------------------------
+    def _mark_tab(self, key):
+        for name, button in self.tab_buttons.items():
+            button.configure(style="TabOn.TButton" if name == key else "TabOff.TButton")
+
     def show_search(self):
+        self.origin = "search"
+        self._mark_tab("search")
         self.search.tkraise()
         self.search.refresh_nav()
 
+    def show_prospects(self):
+        self.origin = "prospects"
+        self._mark_tab("prospects")
+        self.prospects.tkraise()
+        self.prospects.on_show()
+
     def show_career(self):
+        self._mark_tab(self.origin)
         self.career.tkraise()
         self.career.refresh_nav()
 
-    def open_career(self, player_id: int, index: int | None = None):
-        """index: 검색 결과 안의 위치(이전/다음 선수용). 검색 없이 열면 None."""
-        self.career.load(player_id, index)
+    def go_back(self):
+        """커리어 화면에서 연 곳(검색 / 저평가 유망주)으로 돌아간다."""
+        (self.show_prospects if self.origin == "prospects" else self.show_search)()
+
+    def open_career(self, player_id: int, index: int | None = None, *, origin: str = "search"):
+        """index: 검색 결과 안의 위치(이전/다음 선수용). 검색 없이 열면 None. origin: 돌아갈 화면."""
+        self.origin = origin
+        self.career.load(player_id, index if origin == "search" else None)
         self.show_career()
 
     # --- misc ---------------------------------------------------------------

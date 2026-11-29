@@ -160,6 +160,15 @@ def configure_ttk(style, fonts: Fonts, display_scale: float, tree_linespace: int
     style.map("SegOn.TButton", background=[("active", TURF_2)], bordercolor=[("focus", CARD_YELLOW)])
     style.configure("SegOff.TButton", background=PITCH_LINE, foreground=INK, bordercolor=RULE)
     style.map("SegOff.TButton", background=[("active", PAPER)], bordercolor=[("focus", CARD_YELLOW)])
+    # 머리 띠의 화면 전환 탭: 선택은 아래 화면과 이어지는 PAPER 바탕, 비선택은 띠 색 그대로
+    tab_pad = (round(16 * display_scale), round(6 * display_scale))
+    style.configure("TabOn.TButton", background=PAPER, foreground=INK, bordercolor=TURF, lightcolor=PAPER,
+                    darkcolor=PAPER, relief="flat", padding=tab_pad, font=fonts.semibold(10))
+    style.map("TabOn.TButton", background=[("active", PAPER)], bordercolor=[("focus", CARD_YELLOW)])
+    style.configure("TabOff.TButton", background=TURF, foreground=PITCH_LINE, bordercolor=TURF, lightcolor=TURF,
+                    darkcolor=TURF, relief="flat", padding=tab_pad, font=fonts.semibold(10))
+    style.map("TabOff.TButton", background=[("active", TURF_2)], bordercolor=[("focus", CARD_YELLOW)],
+              lightcolor=[("active", TURF_2)], darkcolor=[("active", TURF_2)])
     style.configure("Rail.TButton", background=TURF, foreground=PITCH_LINE, bordercolor=TURF_2,
                     lightcolor=TURF, darkcolor=TURF)
     style.map("Rail.TButton", background=[("active", TURF_2)], bordercolor=[("focus", CARD_YELLOW)])

@@ -335,3 +335,36 @@ def test_season_dates_ranges_and_band_labels():
     assert logic.keep_uncolliding([(0, 10), (14, 24)], pad=4) == [True, True]
     assert logic.keep_uncolliding([(0, 10), (13, 24)], pad=4) == [True, False]
     assert logic.keep_uncolliding([], pad=4) == []
+
+
+def test_base_point_label():
+    assert logic.base_point_label("2026-07-01", "summer") == "2026년 7월 (2025/26 시즌 종료 후)"
+    assert logic.base_point_label("2025-01-01", "winter") == "2025년 1월 (2024/25 시즌 중반)"
+    assert logic.base_point_label("2000-01-01", "winter") == "2000년 1월 (1999/00 시즌 중반)"
+
+
+def test_multiple_and_gap_formatting():
+    assert logic.multiple_text(3.14) == "×3.1"
+    assert logic.multiple_text(1.0) == "×1.0"
+    assert logic.multiple_text(12.6) == "×13"
+    assert logic.multiple_text(None) == "-"
+    # log10(기대/실제): 실제가 기대의 38% -> 62% 낮음
+    import math
+    assert logic.gap_text(-math.log10(0.38)) == "기대보다 62% 낮음"
+    assert logic.gap_text(-math.log10(1.25)) == "기대보다 25% 높음"
+    assert logic.gap_text(0.0) == "기대와 비슷"
+    assert logic.gap_text(None) == "-"
+    assert logic.gap_text(-math.log10(0.38), short=True) == "62% 낮음"
+    assert logic.gap_text(0.0, short=True) == "비슷"
+    assert logic.percent_text(1.0) == "상위 1%"
+    assert logic.percent_text(0.75) == "상위 25%"
+    assert logic.percent_text(0.0) == "상위 100%"
+    assert logic.minutes_text(1234) == "1,234분"
+
+
+def test_prospect_row_hides_hindsight():
+    row = {"rank": 1, "name": "A", "age": 19, "club_name": "C", "league_minutes": 2000, "value_eur": 2e6,
+           "s2_multiple": 3.1, "s3_gap": 0.3, "hindsight": {"peak_eur": 3e7, "multiple": 15.0}}
+    shown = logic.prospect_row(row, hindsight=True)
+    assert shown[-2:] == ("€30.0M  ", "×15  ") and shown[6] == "×3.1  "
+    assert logic.prospect_row(row, hindsight=False)[-2:] == ("", "")

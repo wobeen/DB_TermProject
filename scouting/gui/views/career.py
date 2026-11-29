@@ -60,7 +60,8 @@ class CareerView(ttk.Frame):
         # --- 위쪽 줄: 검색으로 돌아가기 / 이전·다음 선수 -------------------------
         nav = ttk.Frame(self)
         nav.pack(fill="x", pady=(10, 0), **pad)
-        ttk.Button(nav, text="검색 결과로", command=app.show_search).pack(side="left")
+        self.back_btn = ttk.Button(nav, text="검색 결과로", command=app.go_back)
+        self.back_btn.pack(side="left")
         self.pager = ttk.Frame(nav)
         self.prev_btn = ttk.Button(self.pager, text="이전 선수", command=lambda: self.step(-1))
         self.pos_label = ttk.Label(self.pager, text="", style="Pill.TLabel")
@@ -193,6 +194,7 @@ class CareerView(ttk.Frame):
 
     # --- navigation (검색 결과 안의 이전/다음 선수) ---------------------------
     def refresh_nav(self):
+        self.back_btn.configure(text="저평가 유망주로" if self.app.origin == "prospects" else "검색 결과로")
         self.pager.pack_forget()
         total = self.app.search.total
         if self.index is None or not total:

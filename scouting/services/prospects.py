@@ -17,6 +17,7 @@ import json
 import math
 import sqlite3
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 POS_GROUPS = ("GK", "DF", "MF", "FW")
@@ -561,3 +562,151 @@ def fit_s1_weights(rows: list[tuple[dict[str, float], float]], *, allow_negative
 def rank(scores: dict[int, float]) -> list[int]:
     """점수 내림차순, 동점은 player_id 오름차순."""
     return sorted(scores, key=lambda p: (-scores[p], p))
+
+
+# ---------------------------------------------------------------- GUI '저평가 유망주' 탭 (읽기 전용, 점수 코드는 위 함수 그대로)
+# 최종 설정은 bench/v2/configs 의 JSON 을 그대로 읽는다(숫자를 여기서 다시 쓰지 않는다).
+# growth = final_mv.json 의 growth_method(S2+S3), k·풀은 Config 기본값(k=25, same). S1 은 final_rolling.json(설명용).
+CONFIG_DIR = Path(__file__).resolve().parents[2] / "bench" / "v2" / "configs"
+FINAL_CONFIG, EXPLAIN_CONFIG = "final_mv", "final_rolling"
+N_NEIGHBOURS_SHOWN = 5
+
+
+def load_config(name: str = FINAL_CONFIG) -> Config:
+    """bench/v2/configs/<name>.json -> Config (없는 키는 Config 기본값)."""
+    data = json.loads((CONFIG_DIR / f"{name}.json").read_text(encoding="utf-8"))
+    return Config(**{k: (tuple(v) if k.endswith("_vector") else v) for k, v in data.items()})
+
+
+def max_valuation_date(conn: sqlite3.Connection) -> str | None:
+    return conn.execute("SELECT MAX(date) FROM player_valuation").fetchone()[0]
+
+
+def hindsight_available(as_of: str, max_valuation: str | None) -> bool:
+    """기준점 뒤 3년 결과 창이 데이터 안에서 끝났는가(창 끝 as_of+3y <= 최대 시장가치 날짜, 검증기와 같은 규칙)."""
+    return max_valuation is not None and plus_years(as_of, OUTCOME_YEARS) <= max_valuation
+
+
+def v2_base_points(conn: sqlite3.Connection) -> list[dict]:
+    """코호트를 만들 수 있는 v2 기준점(빌드된 7/1·1/1 스냅샷), 최신순.
+
+    여름은 그 시즌 완료 집계가, 겨울은 player_season_partial 이 있어야 한다.
+    각 항목: snapshot_info 키 + hindsight(사후 결과 창이 끝났는지).
+    """
+    mv = max_valuation_date(conn)
+    out = []
+    for info in Context(conn).snapshots():
+        row = conn.execute(
+            "SELECT 1 FROM v_player_season_asof_all WHERE snapshot_id = ? AND season = ? AND is_partial = ? "
+            "AND league_minutes >= ? AND age <= ? LIMIT 1",
+            (info["snapshot_id"], info["season"], info["partial"], info["min_minutes"], MAX_AGE)).fetchone()
+        if row is not None:
+            out.append({**info, "hindsight": hindsight_available(info["as_of"], mv)})
+    return sorted(out, key=lambda i: (i["as_of"], i["snapshot_id"]), reverse=True)
+
+
+_ROW_INFO_SQL = """
+SELECT j.value AS player_id, p.name, s.league_minutes, s.main_club_id, c.name AS club_name
+FROM json_each(:ids) j
+JOIN player p ON p.player_id = j.value
+LEFT JOIN v_player_season_asof_all s
+       ON s.player_id = j.value AND s.snapshot_id = :snap AND s.season = :s AND s.is_partial = :partial
+LEFT JOIN club c ON c.club_id = s.main_club_id
+"""
+
+
+def undervalued_prospects(conn: sqlite3.Connection, snapshot_id: int, pos_group: str, *, top_n: int = 20,
+                          ctx: Context | None = None, with_s1_score: bool = False) -> list[dict]:
+    """기준점·포지션군 코호트의 최종 growth 점수(S2+S3) 상위 top_n 과 설명 자료.
+
+    각 행: rank, player_id, name, age(시즌 시작 나이, 코호트 기준), age_asof(as_of 만 나이), club_name, league_minutes, value_eur(as_of 직전 가치),
+    score(최종 growth), s2_log_growth, s2_multiple(=exp, 비슷한 과거 선수 3년 성장 기하평균 배수),
+    s3_gap(log10, 기대 - 실제), expected_value_eur, blocks(S1 블록 백분위 0~1, 가중치와 무관),
+    s1_growth(with_s1_score=True 일 때만: rolling S1 growth 점수의 코호트 내 백분위, 설명용),
+    neighbours(S2 성장 이웃 가까운 순 5명: 결과 창 끝 <= as_of), cohort_n,
+    hindsight(사후 결과 {peak_eur, multiple} 또는 None: 창이 끝나지 않았으면 None. 점수 계산 뒤에 따로 읽는다).
+    """
+    if pos_group not in POS_GROUPS:
+        raise ValueError(f"포지션군은 {POS_GROUPS} 중 하나: {pos_group}")
+    ctx = ctx or Context(conn)
+    info = snapshot_info(conn, snapshot_id)
+    as_of = info["as_of"]
+    cfg = load_config(FINAL_CONFIG)
+    recs = ctx.feats(snapshot_id)[pos_group]
+    if not recs:
+        return []
+    scores = score_cohort(ctx, snapshot_id, pos_group, cfg)["growth"]
+    order = rank(scores)[:top_n]
+    by_id = {r["player_id"]: r for r in recs}
+    top = [by_id[p] for p in order]
+
+    # 설명: 같은 S2/S3 정의를 상위 행에 대해서만 다시 계산한다(각 행은 독립이라 값이 같다).
+    # S2 growth 이웃 = s2_scores 의 growth 쪽과 같은 _nearest 호출(같은 풀·벡터·k).
+    pool2 = [p for p in neighbour_pool(ctx, snapshot_id, pos_group, kinds=cfg.pool_kinds, need_outcome=True)
+             if p["outcome"]["log_growth"] is not None]
+    nbs, s2 = {}, {}
+    for r in top:
+        nb = _nearest(r, pool2, cfg.s2_vector, cfg.k2)
+        nbs[r["player_id"]] = nb[:N_NEIGHBOURS_SHOWN]
+        s2[r["player_id"]] = sum(p["outcome"]["log_growth"] for p in nb) / len(nb) if nb else None
+    s3 = s3_scores(top, neighbour_pool(ctx, snapshot_id, pos_group, kinds=cfg.pool_kinds, need_outcome=False),
+                   cfg.k3, cfg.s3_vector)
+    s1: dict[int, float] = {}
+    if with_s1_score:      # rolling S1(설명용) growth 점수의 코호트 내 백분위. 보정 표본을 읽느라 수 초 걸린다.
+        explain = load_config(EXPLAIN_CONFIG)
+        if explain.s1_fit == "rolling":
+            _wl, wg = rolling_s1_weights(ctx, as_of, explain)
+        else:
+            wg = explain.w_growth
+        s1 = percentile(s1_scores(recs, wg, explain.blocks)) if wg else {}
+
+    ids = sorted(set(order) | {n["player_id"] for nb in nbs.values() for n in nb})
+    names = {r["player_id"]: r["name"] for r in conn.execute(
+        "SELECT j.value AS player_id, p.name FROM json_each(?) j JOIN player p ON p.player_id = j.value",
+        (json.dumps(ids),))}
+    row_info = {r["player_id"]: dict(r) for r in conn.execute(_ROW_INFO_SQL, {
+        "ids": json.dumps(order), "snap": snapshot_id, "s": info["season"], "partial": info["partial"]})}
+
+    rows = []
+    for i, r in enumerate(top, start=1):
+        pid = r["player_id"]
+        ri = row_info.get(pid, {})
+        g, gap = s2.get(pid), s3.get(pid)
+        rows.append({
+            "rank": i, "player_id": pid, "name": names.get(pid, f"#{pid}"), "age": r["age"],
+            "age_asof": math.floor(-r["youth"]), "club_name": ri.get("club_name"), "league_minutes": ri.get("league_minutes"),
+            "value_eur": r["v0"], "score": scores[pid],
+            "s2_log_growth": g, "s2_multiple": None if g is None else math.exp(g),
+            "s3_gap": gap,
+            "expected_value_eur": None if gap is None or not r["v0"] else r["v0"] * 10 ** gap,
+            "s1_growth": s1.get(pid), "blocks": dict(r["block"]), "cohort_n": len(recs),
+            "neighbours": [{
+                "player_id": n["player_id"], "name": names.get(n["player_id"], f"#{n['player_id']}"),
+                "snapshot_id": n["snapshot_id"], "as_of": n["as_of"], "kind": n["kind"], "season": n["season"],
+                "age": n["age"], "value_eur": n["outcome"]["v0"], "peak_eur": n["outcome"]["peak"],
+                "multiple": math.exp(n["outcome"]["log_growth"]),
+                "window_end": plus_years(n["as_of"], OUTCOME_YEARS),
+            } for n in nbs[pid]],
+            "hindsight": None,
+        })
+    # 사후 결과: 점수·순위가 정해진 뒤에만 읽는다(점수에 쓰지 않는다). 창이 끝나지 않았으면 None.
+    mv = max_valuation_date(conn)
+    if hindsight_available(as_of, mv):
+        oc = cohort_outcomes(conn, as_of, order, visible_before=mv)
+        for row in rows:
+            o = oc.get(row["player_id"], {})
+            peak, v0 = o.get("peak"), o.get("v0")
+            row["hindsight"] = {"peak_eur": peak, "multiple": (peak / v0) if peak and v0 else None}
+    return rows
+
+
+def shared_context(conn: sqlite3.Connection, store: dict) -> Context:
+    """연결마다 새로 만들되 신호·결과 캐시는 store 에 두고 이어 쓰는 Context.
+
+    GUI 처럼 작업마다 새 연결을 여는 호출자가 같은 DB 를 거듭 읽을 때 쓴다(DB 가 바뀌지 않는다는 전제).
+    캐시 키는 Context 와 같다(스냅샷, (스냅샷, 포지션, visible_before)).
+    """
+    ctx = Context(conn)
+    ctx.features = store.setdefault("features", {})
+    ctx.outcomes = store.setdefault("outcomes", {})
+    return ctx

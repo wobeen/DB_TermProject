@@ -548,3 +548,67 @@ def club_filter_note(mode: str | None, *, club: str = "", league: str = "", text
 
 def identifier(value: object) -> str:
     return "-" if value is None else str(int(value))
+
+
+# --- 저평가 유망주 탭 ---------------------------------------------------------------
+PROSPECTS_TITLE = "저평가 유망주"
+PROSPECTS_INTRO = ("비슷한 기록의 과거 선수들이 3년 뒤 얼마나 올랐는지와 지금 가격을 비교해, "
+                   "시장이 아직 덜 반영한 21세 이하 선수를 찾습니다.")
+PROSPECTS_EMPTY = "이 시점·포지션에는 조건(21세 이하, 리그 출전)을 만족하는 선수가 없습니다."
+PROSPECT_POSITIONS = (("공격수", "FW"), ("미드필더", "MF"), ("수비수", "DF"), ("골키퍼", "GK"))
+# S1 블록 (prospects.BLOCKS 의 키) -> 짧은 한국어 라벨, 화면 순서
+BLOCK_LABELS = (("time", "출전"), ("stage", "무대 수준"), ("output", "기록"), ("value", "시장가치"),
+                ("momentum", "상승세"), ("youth", "나이"))
+HINDSIGHT_HEADING = "결과(사후)"
+
+
+def base_point_label(as_of: str, kind: str) -> str:
+    """'2026-07-01', summer -> '2026년 7월 (2025/26 시즌 종료 후)'; '2025-01-01', winter -> '2025년 1월 (2024/25 시즌 중반)'."""
+    year, month = int(as_of[:4]), int(as_of[5:7])
+    tail = "시즌 종료 후" if kind == "summer" else "시즌 중반"
+    return f"{year}년 {month}월 ({season_label(year - 1)} {tail})"
+
+
+def multiple_text(value: object) -> str:
+    """3.14 -> '×3.1', 12.3 -> '×12', None -> '-'."""
+    if value is None:
+        return "-"
+    x = float(value)
+    return f"×{x:.0f}" if x >= 10 else f"×{x:.1f}"
+
+
+def gap_text(log10_gap: object, *, short: bool = False) -> str:
+    """S3 차이(log10 기대 - 실제) -> '기대보다 62% 낮음' / '기대보다 25% 높음' / '기대와 비슷'.
+
+    short=True (표의 '기대 가치 대비' 열): '62% 낮음' / '25% 높음' / '비슷'.
+    """
+    if log10_gap is None:
+        return "-"
+    ratio = 10 ** (-float(log10_gap))          # 실제 / 기대
+    pct = round(abs(1 - ratio) * 100)
+    if not pct:
+        return "비슷" if short else "기대와 비슷"
+    text = f"{pct}% {'낮음' if ratio < 1 else '높음'}"
+    return text if short else f"기대보다 {text}"
+
+
+def percent_text(fraction: object) -> str:
+    """0~1 백분위 -> '상위 12%' (1 = 가장 높음)."""
+    if fraction is None:
+        return "-"
+    return f"상위 {max(1, round((1 - float(fraction)) * 100))}%"
+
+
+def minutes_text(minutes: object) -> str:
+    return "-" if minutes is None else f"{int(minutes):,}분"
+
+
+def prospect_row(row: Mapping, *, hindsight: bool) -> tuple:
+    """undervalued_prospects 한 행 -> 표 값 (hindsight=False 면 사후 두 칸은 비운다)."""
+    values = (
+        str(row["rank"]), row["name"], str(row["age"]) + "  ", row.get("club_name") or "-",
+        minutes_text(row.get("league_minutes")) + "  ", eur(row.get("value_eur")) + "  ",
+        multiple_text(row.get("s2_multiple")) + "  ", gap_text(row.get("s3_gap"), short=True) + "  ",
+    )
+    h = row.get("hindsight") if hindsight else None
+    return values + ((eur(h["peak_eur"]) + "  ", multiple_text(h["multiple"]) + "  ") if h else ("", ""))

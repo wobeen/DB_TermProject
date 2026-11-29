@@ -473,3 +473,75 @@ def test_keyboard_alternative_to_hover(career_path, tk_root):
         assert not c.hover_tip.get_visible() and c.key_index is None
     finally:
         _dispose(app)
+
+
+@pytest.fixture()
+def v2_path(tmp_path):
+    """v2 추천기 테스트 세계(tests/v2/conftest.py)를 GUI 가 여는 DB 파일로 만든다."""
+    from scouting.db import apply_sql, connect
+    from tests.v2.conftest import build_world
+
+    path = tmp_path / "v2gui.sqlite"
+    conn = connect(path)
+    apply_sql(conn)
+    build_world(conn)
+    conn.close()
+    return path
+
+
+def test_prospects_tab_select_open_career_and_back(v2_path, tk_root):
+    root = tk_root
+    _show(root)
+    app = ScoutingApp(root, v2_path)
+    try:
+        view = app.prospects
+        assert str(app.tab_buttons["search"].cget("style")) == "TabOn.TButton"
+        app.tab_buttons["prospects"].invoke()
+        assert str(app.tab_buttons["prospects"].cget("style")) == "TabOn.TButton"
+        _wait(root, lambda: bool(view.tree.get_children()))
+        # 기본 기준점 = 최신 여름(bt2018), 공격수. 원래 스냅샷 이름은 보이지 않는다.
+        assert view.base_var.get() == "2018년 7월 (2017/18 시즌 종료 후)"
+        assert all("bt" not in v and "w20" not in v for v in view.base_box.cget("values"))
+        assert view.pos.get() == "FW" and str(view.pos_buttons["FW"].cget("style")) == "SegOn.TButton"
+        assert len(view.tree.get_children()) == 12
+        assert "peak" not in view.tree.cget("displaycolumns")     # 3년이 지나지 않음: 사후 열 숨김
+        assert "숨겼습니다" in view.note.cget("text")
+        # 첫 행이 선택되고 추천 이유가 채워진다
+        first = view.tree.get_children()[0]
+        assert view.tree.selection() == (first,)
+        assert view.d_name.cget("text").startswith("1. P")
+        assert len(view.nb_tree.get_children()) == 5
+        assert "2018-07-01" in view.nb_note.cget("text")
+        assert view.bars.find_all()
+        second = view.tree.get_children()[1]
+        view.tree.selection_set(second)
+        root.update()
+        assert view.d_name.cget("text").startswith("2. P")
+        # 더블클릭하면 커리어가 열리고, 돌아가기는 이 탭으로
+        view.tree.see(second)
+        root.update()
+        x, y, w, h = view.tree.bbox(second, "name")
+        view.on_double(type("Event", (), {"x": x + w // 2, "y": y + h // 2})())
+        _wait(root, lambda: app.career.card is not None and app.career.card["player_id"] == int(second))
+        assert app.career.back_btn.cget("text") == "저평가 유망주로" and app.career.index is None
+        assert str(app.tab_buttons["prospects"].cget("style")) == "TabOn.TButton"
+        app.go_back()
+        assert app.origin == "prospects" and view.tree.selection() == (second,)
+        # 과거 기준점(bt2015): 사후 결과 열이 보인다
+        assert view.select_base("bt2015")
+        view.run()
+        _wait(root, lambda: view.current == (view.base()["snapshot_id"], "FW") and bool(view.tree.get_children()))
+        assert "peak" in view.tree.cget("displaycolumns") and "사후" in view.note.cget("text")
+        assert view.tree.set(view.tree.get_children()[0], "mult").strip().startswith("×")
+        # 빈 코호트는 바로 안내
+        view.set_pos("GK")
+        _wait(root, lambda: view.current is not None and view.current[1] == "GK")
+        assert not view.tree.get_children() and view.empty.winfo_ismapped()
+        # 검색 탭으로 돌아가기
+        app.tab_buttons["search"].invoke()
+        assert str(app.tab_buttons["search"].cget("style")) == "TabOn.TButton"
+        app.open_career(200)
+        _wait(root, lambda: app.career.card is not None and app.career.card["player_id"] == 200)
+        assert app.career.back_btn.cget("text") == "검색 결과로"
+    finally:
+        _dispose(app)
