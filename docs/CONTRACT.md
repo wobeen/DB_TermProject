@@ -112,6 +112,16 @@
   - `peak_value`: as_of 이전 시장가치가 임계값 이상(GK는 `gk_value_threshold_eur`)인 최초 날짜를 `achieved_on`으로 한다.
   - `big5_regular`: 포함 시즌 중 big5 리그 출전 시간이 `min_league_minutes` 이상인 시즌이 `min_seasons`개 이상이고, as_of 이전 CL 출전 시간 합이 `min_cl_minutes` 이상이어야 한다. 두 조건이 처음 충족된 시즌의 `(s+1)-06-30`을 `achieved_on`으로 한다.
 - `build_snapshot`은 하나의 트랜잭션에서 기존 행을 지우고 다시 계산한 뒤 `built_at`을 갱신한다.
+- **진행 중 시즌 부분 집계 `player_season_partial`** (겨울 스냅샷용)
+  - 키 `(snapshot_id, player_id, season)`, `snapshot` 삭제 시 함께 지워진다. 열은 `player_season`과 같다.
+  - `season` = as_of 시점에 진행 중인 시즌: as_of가 7월 1일 전이면 `연도-1`, 7월 1일 뒤면 `연도`. as_of가 **7월 1일이면 행을 만들지 않는다**(여름 스냅샷).
+  - §3.2 규칙을 그대로 쓰되 **`game.date < as_of`인 경기만** 센다(리그·UEFA 출전, 이벤트, 라인업 모두 그 경기만). `team_league_games`는 소속 구단이 as_of 전에 치른 리그 경기 수다.
+  - `comp_strength_eur`는 그 시즌의 `competition_season_strength`(시즌 시작 7/1 이전 시장가치)를 쓴다.
+  - 같은 시즌의 `player_season` 행은 as_of 뒤 경기까지 포함하므로 겨울 스냅샷에서 읽으면 안 된다.
+  - `cohort_baseline`, `player_season_z`, `world_class_label`은 부분 집계를 쓰지 않는다(완료 시즌만). 부분 시즌에는 metric·z가 없다.
+  - `build_snapshot`의 반환 dict에 `partial`(부분 집계 행 수)이 있다. 기존 DB에는 `derive.ensure_partial_schema(conn)`이 이 테이블과 뷰를 만든다.
+- **`v_player_season_asof_all`**: `v_player_season_asof`(완료 시즌, `is_partial = 0`) UNION ALL 같은 스냅샷의 `player_season_partial`(`is_partial = 1`).
+- 겨울 스냅샷은 기본 스냅샷이 아니다. `setup_db.py`는 만들지 않고, 필요한 스크립트(예: `bench/golden.py`의 `w{연도}`, as_of = 연도-01-01)가 그때 만든다.
 
 ## 4. 추천·백테스트 규칙 (AppAgent)
 

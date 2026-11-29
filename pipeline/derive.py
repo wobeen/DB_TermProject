@@ -6,10 +6,11 @@ Python은 오케스트레이션(임시 테이블 생성, 파라미터 바인딩)
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 from collections.abc import Sequence
 
-from scouting.db import transaction
+from scouting.db import SQL_DIR, transaction
 
 FIRST_SEASON = 2012
 LAST_SEASON = 2025
@@ -73,12 +74,22 @@ def build_competition_strength(conn: sqlite3.Connection, seasons: Sequence[int] 
 
 
 # ---------------------------------------------------------------- player_season
-def _build_temp_facts(conn: sqlite3.Connection, sj: str) -> dict[str, int]:
-    """출전 구간 모델로 출전 단위(appearance)별 사실을 TEMP 테이블에 만든다."""
+def _date_filter(as_of: str | None) -> tuple[str, tuple]:
+    """as_of가 있으면 'g.date < as_of' 조건 조각과 바인딩 값을 준다(없으면 필터 없음 = 시즌 전체)."""
+    return ("AND g.date < ?", (as_of,)) if as_of is not None else ("", ())
+
+
+def _build_temp_facts(conn: sqlite3.Connection, sj: str, as_of: str | None = None) -> dict[str, int]:
+    """출전 구간 모델로 출전 단위(appearance)별 사실을 TEMP 테이블에 만든다.
+
+    as_of를 주면 그 날짜 미만 경기만 쓴다(진행 중 시즌 부분 집계). 이벤트·라인업은 t_app의 경기만 보므로
+    따로 거를 필요가 없다.
+    """
     _drop_temp(conn)
+    dfilt, dargs = _date_filter(as_of)
     # 1) 대상 시즌의 covered 리그 + UEFA 클럽 대회 출전(1분 이상)
     conn.execute(
-        """
+        f"""
         CREATE TEMP TABLE t_app AS
         SELECT a.game_id, a.player_id, g.season, g.competition_id, a.club_id,
                g.home_club_id, g.away_club_id, a.minutes_played AS minutes,
@@ -88,9 +99,9 @@ def _build_temp_facts(conn: sqlite3.Connection, sj: str) -> dict[str, int]:
         JOIN game g ON g.game_id = a.game_id
         JOIN competition c ON c.competition_id = g.competition_id
         WHERE a.minutes_played >= 1 AND (c.is_covered = 1 OR c.is_uefa_club = 1)
-          AND g.season IN (SELECT value FROM json_each(?))
+          AND g.season IN (SELECT value FROM json_each(?)) {dfilt}
         """,
-        (sj,),
+        (sj, *dargs),
     )
     conn.execute("CREATE INDEX temp.t_app_ix ON t_app(game_id, player_id)")
     # 2) 이벤트에서 파생한 구간 재료. minute = -1(분 정보 없음)은 in/out 계산에서 뺀다.
@@ -185,7 +196,9 @@ def _build_temp_facts(conn: sqlite3.Connection, sj: str) -> dict[str, int]:
     return stats
 
 
-def _build_player_season_rows(conn: sqlite3.Connection, sj: str) -> int:
+def _build_season_aggregates(conn: sqlite3.Connection, sj: str, as_of: str | None = None) -> None:
+    """t_lg 에서 선수×시즌 집계 TEMP 테이블(t_ps, t_main, t_team, t_uefa, t_str)을 만든다."""
+    dfilt, dargs = _date_filter(as_of)
     conn.execute(
         """
         CREATE TEMP TABLE t_ps AS
@@ -212,19 +225,19 @@ def _build_player_season_rows(conn: sqlite3.Connection, sj: str) -> int:
     )
     conn.execute("CREATE UNIQUE INDEX temp.t_main_ix ON t_main(player_id, season)")
     conn.execute(
-        """
+        f"""
         CREATE TEMP TABLE t_team AS
         SELECT club_id, season, COUNT(*) AS n FROM (
             SELECT g.home_club_id AS club_id, g.season FROM game g
               JOIN competition c ON c.competition_id = g.competition_id AND c.is_covered = 1
-             WHERE g.season IN (SELECT value FROM json_each(?))
+             WHERE g.season IN (SELECT value FROM json_each(?)) {dfilt}
             UNION ALL
             SELECT g.away_club_id, g.season FROM game g
               JOIN competition c ON c.competition_id = g.competition_id AND c.is_covered = 1
-             WHERE g.season IN (SELECT value FROM json_each(?)))
+             WHERE g.season IN (SELECT value FROM json_each(?)) {dfilt})
         GROUP BY club_id, season
         """,
-        (sj, sj),
+        (sj, *dargs, sj, *dargs),
     )
     conn.execute("CREATE UNIQUE INDEX temp.t_team_ix ON t_team(club_id, season)")
     conn.execute(
@@ -243,12 +256,14 @@ def _build_player_season_rows(conn: sqlite3.Connection, sj: str) -> int:
         """
     )
     conn.execute("CREATE UNIQUE INDEX temp.t_str_ix ON t_str(player_id, season)")
-    cur = conn.execute(
-        """
-        INSERT INTO player_season
-            (player_id, season, age, pos_group, main_club_id, league_apps, league_starts, league_minutes,
-             team_league_games, goals, assists, yellow_cards, red_cards, onpitch_gf, onpitch_ga,
-             clean_sheets, uefa_minutes, comp_strength_eur)
+
+
+_PS_COLUMNS = ("player_id, season, age, pos_group, main_club_id, league_apps, league_starts, league_minutes, "
+               "team_league_games, goals, assists, yellow_cards, red_cards, onpitch_gf, onpitch_ga, "
+               "clean_sheets, uefa_minutes, comp_strength_eur")
+
+# TEMP 집계 → player_season 열 순서의 행. 완료 시즌과 부분 시즌이 같은 SELECT를 쓴다.
+_PS_SELECT = """
         SELECT q.player_id, q.season, q.age, q.pos_group, m.club_id, q.apps, q.starts, q.minutes,
                COALESCE(tm.n, q.apps), q.goals, q.assists, q.yc, q.rc, q.gf, q.ga, q.cs,
                COALESCE(u.minutes, 0), COALESCE(st.strength, 0)
@@ -264,8 +279,12 @@ def _build_player_season_rows(conn: sqlite3.Connection, sj: str) -> int:
         LEFT JOIN t_uefa u ON u.player_id = q.player_id AND u.season = q.season
         LEFT JOIN t_str st ON st.player_id = q.player_id AND st.season = q.season
         WHERE q.age BETWEEN 14 AND 45
-        """
-    )
+"""
+
+
+def _build_player_season_rows(conn: sqlite3.Connection, sj: str) -> int:
+    _build_season_aggregates(conn, sj)
+    cur = conn.execute(f"INSERT INTO player_season ({_PS_COLUMNS}) {_PS_SELECT}")
     return cur.rowcount
 
 
@@ -478,8 +497,64 @@ def build_labels(conn: sqlite3.Connection, snapshot_id: int, def_id: int | None 
         return _build_labels_tx(conn, snapshot_id, def_id)
 
 
+def ensure_partial_schema(conn: sqlite3.Connection) -> bool:
+    """player_season_partial / v_player_season_asof_all 이 없는 기존 DB에 db/*.sql 의 같은 DDL을 적용한다.
+
+    새 DB는 apply_sql 이 이미 만든다. 무언가 만들었으면 True.
+    """
+    made = False
+    for name, kind, file, pat in (
+        ("player_season_partial", "table", "schema.sql",
+         r"CREATE TABLE player_season_partial \(.*?\) WITHOUT ROWID, STRICT;"),
+        ("v_player_season_asof_all", "view", "views.sql", r"CREATE VIEW v_player_season_asof_all AS.*?;"),
+    ):
+        if conn.execute("SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?", (kind, name)).fetchone():
+            continue
+        m = re.search(pat, (SQL_DIR / file).read_text(encoding="utf-8"), re.S)
+        if m is None:
+            raise RuntimeError(f"{file} 에서 {name} DDL을 찾지 못했다")
+        conn.execute(m.group(0))
+        made = True
+    return made
+
+
+def partial_season(as_of: str) -> int | None:
+    """as_of 시점에 진행 중인 시즌. as_of가 7월 1일(시즌 경계)이면 None(부분 집계 없음)."""
+    year, mmdd = int(as_of[:4]), as_of[5:]
+    if mmdd == "07-01":
+        return None
+    return year - 1 if mmdd < "07-01" else year
+
+
+def _build_partial(conn: sqlite3.Connection, snapshot_id: int, as_of: str) -> int:
+    """진행 중 시즌을 as_of 미만 경기로만 집계해 player_season_partial 에 넣는다(호출자 트랜잭션 안).
+
+    리그 수준은 competition_season_strength(시즌 시작 7/1 이전 가치로 계산)를 그대로 쓰므로 누수가 없다.
+    """
+    conn.execute("DELETE FROM player_season_partial WHERE snapshot_id = ?", (snapshot_id,))
+    s = partial_season(as_of)
+    if s is None:
+        return 0
+    if conn.execute("SELECT 1 FROM competition_season_strength WHERE season = ? LIMIT 1", (s,)).fetchone() is None:
+        build_competition_strength(conn, [s])
+    sj = json.dumps([s])
+    try:
+        _build_temp_facts(conn, sj, as_of)
+        _build_season_aggregates(conn, sj, as_of)
+        cur = conn.execute(
+            f"INSERT INTO player_season_partial (snapshot_id, {_PS_COLUMNS}) SELECT ?, * FROM ({_PS_SELECT})",
+            (snapshot_id,))
+        return cur.rowcount
+    finally:
+        _drop_temp(conn)
+
+
 def build_snapshot(conn: sqlite3.Connection, snapshot_id: int) -> dict:
-    """하나의 트랜잭션에서 기존 행을 지우고 baseline, z, label을 다시 계산한 뒤 built_at을 갱신한다."""
+    """하나의 트랜잭션에서 기존 행을 지우고 baseline, z, label을 다시 계산한 뒤 built_at을 갱신한다.
+
+    as_of가 7월 1일이 아니면(겨울 스냅샷 등) 진행 중 시즌의 부분 집계 player_season_partial 도 만든다.
+    baseline·z·label은 완료 시즌만 쓴다.
+    """
     with transaction(conn):
         as_of = _snapshot_as_of(conn, snapshot_id)
         conn.execute("DELETE FROM player_season_z WHERE snapshot_id = ?", (snapshot_id,))
@@ -488,7 +563,8 @@ def build_snapshot(conn: sqlite3.Connection, snapshot_id: int) -> dict:
         n_base = _build_baseline(conn, snapshot_id, as_of)
         n_z = _build_z(conn, snapshot_id, as_of)
         n_lab = _build_labels_tx(conn, snapshot_id, None)
+        n_part = _build_partial(conn, snapshot_id, as_of)
         conn.execute("UPDATE snapshot SET built_at = datetime('now') WHERE snapshot_id = ?", (snapshot_id,))
         built_at = conn.execute("SELECT built_at FROM snapshot WHERE snapshot_id = ?", (snapshot_id,)).fetchone()[0]
     return {"snapshot_id": snapshot_id, "as_of_date": as_of, "baseline": n_base, "z": n_z,
-            "labels": n_lab, "built_at": built_at}
+            "labels": n_lab, "partial": n_part, "built_at": built_at}

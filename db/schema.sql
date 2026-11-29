@@ -192,6 +192,32 @@ CREATE TABLE snapshot (
     CHECK (built_at IS datetime(built_at))
 ) STRICT;
 
+-- 진행 중 시즌의 부분 집계(겨울 스냅샷용). as_of 미만 날짜의 경기만 센다.
+-- 완료 시즌 player_season 행은 미래 경기를 포함하므로 as_of가 시즌 중간이면 읽으면 안 된다.
+-- 열 정의는 player_season과 같고, team_league_games는 소속 구단이 as_of 전에 치른 리그 경기 수다.
+CREATE TABLE player_season_partial (
+    snapshot_id        INTEGER NOT NULL REFERENCES snapshot(snapshot_id) ON DELETE CASCADE,
+    player_id          INTEGER NOT NULL REFERENCES player(player_id),
+    season             INTEGER NOT NULL,
+    age                INTEGER NOT NULL CHECK (age BETWEEN 14 AND 45),
+    pos_group          TEXT    NOT NULL CHECK (pos_group IN ('GK','DF','MF','FW')),
+    main_club_id       INTEGER NOT NULL REFERENCES club(club_id),
+    league_apps        INTEGER NOT NULL CHECK (league_apps >= 0),
+    league_starts      INTEGER NOT NULL CHECK (league_starts BETWEEN 0 AND league_apps),
+    league_minutes     INTEGER NOT NULL CHECK (league_minutes >= 0),
+    team_league_games  INTEGER NOT NULL CHECK (team_league_games > 0),
+    goals              INTEGER NOT NULL CHECK (goals >= 0),
+    assists            INTEGER NOT NULL CHECK (assists >= 0),
+    yellow_cards       INTEGER NOT NULL CHECK (yellow_cards >= 0),
+    red_cards          INTEGER NOT NULL CHECK (red_cards >= 0),
+    onpitch_gf         INTEGER NOT NULL CHECK (onpitch_gf >= 0),
+    onpitch_ga         INTEGER NOT NULL CHECK (onpitch_ga >= 0),
+    clean_sheets       INTEGER NOT NULL CHECK (clean_sheets BETWEEN 0 AND league_starts),
+    uefa_minutes       INTEGER NOT NULL DEFAULT 0 CHECK (uefa_minutes >= 0),
+    comp_strength_eur  REAL    NOT NULL CHECK (comp_strength_eur >= 0),
+    PRIMARY KEY (snapshot_id, player_id, season)
+) WITHOUT ROWID, STRICT;
+
 CREATE TABLE cohort_baseline (
     snapshot_id  INTEGER NOT NULL REFERENCES snapshot(snapshot_id) ON DELETE CASCADE,
     pos_group    TEXT    NOT NULL CHECK (pos_group IN ('GK','DF','MF','FW')),
