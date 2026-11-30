@@ -17,14 +17,14 @@ Clubs spend large sums on youth prospects, yet prospect evaluation still rests o
 
 **Evaluation summary.** On the 20-player query sample, the derived layer gives median latencies of 0.25 ms (season history), 247.34 ms (cohort percentile) and 15.27 ms (k-NN), versus 1,529.88, 4,004.57 and 4,063.40 ms on raw tables without indexes: speedups of 6,236.8x, 16.2x and 266.2x, with identical results (all verification checks PASS). On the 2020-2023 test bases the validation-selected level ranker is market value (AP 0.791; v1 similarity 0.33-0.36), and v2's growth ranking reaches ρ 0.296 and P@10 0.289 against 0.206 and 0.175 for cheapest-first.
 
-**Outline.** Section 2 gives background, §3 the design and implementation, §4 the evaluation, §5 conclusions and limitations.
-
 **Contributions.**
 
 - **Analysis.** An on-pitch interval model reproduces recorded minutes within ±5 minutes for 99.989% of appearances, and we state which metrics cannot be built (no tackles, passes or xG).
 - **Design and implementation.** A three-layer SQLite design (raw, derived, service) with snapshot-keyed derived tables, the k-NN and set-comparison queries in SQL, a role-based CLI and a read-only Tkinter explorer with an undervalued-prospects tab.
 - **Leak-free evaluation design.** Snapshots and `*_asof` views, partial seasons for mid-season bases, a closed-outcome-window rule for neighbours and rolling-origin fitting; our review found and fixed a leak in the first, static fit.
 - **Evaluation.** Raw (B1, B2) versus derived (P) paths with EXPLAIN and cProfile evidence, refresh and storage cost, and a validation → test comparison of v2 with market value, cheapest-first, random and v1.
+
+**Outline.** Section 2 gives background, §3 the design and implementation, §4 the evaluation, §5 conclusions and limitations.
 
 ## 2. Background and Motivation
 
@@ -38,7 +38,7 @@ Clubs spend large sums on youth prospects, yet prospect evaluation still rests o
 
 ### 3.1 Architecture
 
-The database has three layers. The **core layer** (9 tables, e.g. `player`, `game`, `appearance`, `game_event`, `player_valuation`) holds normalized raw data with CHECK, FK and STRICT-type constraints. The **derived layer** holds `player_season` (one row per player and season: age, minutes, on-pitch goals for/against, clean sheets, league strength), `player_season_metric` (11 metrics) and, per *snapshot*, `cohort_baseline`, `player_season_z`, `world_class_label` and (winter snapshots only) `player_season_partial`. The **service layer** holds users, watchlists, notes and recommendation runs with their evidence. On top, a Python **service package** (`scouting/services`) exposes every feature as a function, and two front ends call it: the Korean-language **CLI** (`python -m scouting`) for the scouting workflow, and the read-only Tkinter + matplotlib **GUI** (`python -m scouting.gui`), which contains no SQL. A snapshot (`snapshot.as_of_date`) is a cut-off date: views such as `v_player_season_asof` expose only seasons ending before it, and all z-scores and labels carry `snapshot_id` in their primary key, so leakage is prevented by the schema rather than by developer discipline. Refresh is explicit: `build_player_season` recomputes seasons, `build_snapshot` rebuilds one snapshot in a single transaction. Reproduce with `scripts/setup_db.py` (load, derive, two snapshots), `python -m scouting create-admin`, `python -m scouting` and `python bench/run_all.py`.
+**Goal and direction.** The goal is to answer scouting questions interactively and to evaluate them without look-ahead. The design direction follows from it: aggregate once per season and per snapshot in SQL, key every derived row by snapshot, and keep all SQL behind one service layer. The database has three layers. The **core layer** (9 tables, e.g. `player`, `game`, `appearance`, `game_event`, `player_valuation`) holds normalized raw data with CHECK, FK and STRICT-type constraints. The **derived layer** holds `player_season` (one row per player and season: age, minutes, on-pitch goals for/against, clean sheets, league strength), `player_season_metric` (11 metrics) and, per *snapshot*, `cohort_baseline`, `player_season_z`, `world_class_label` and (winter snapshots only) `player_season_partial`. The **service layer** holds users, watchlists, notes and recommendation runs with their evidence. On top, a Python **service package** (`scouting/services`) exposes every feature as a function, and two front ends call it: the Korean-language **CLI** (`python -m scouting`) for the scouting workflow, and the read-only Tkinter + matplotlib **GUI** (`python -m scouting.gui`), which contains no SQL. A snapshot (`snapshot.as_of_date`) is a cut-off date: views such as `v_player_season_asof` expose only seasons ending before it, and all z-scores and labels carry `snapshot_id` in their primary key, so leakage is prevented by the schema rather than by developer discipline. Refresh is explicit: `build_player_season` recomputes seasons, `build_snapshot` rebuilds one snapshot in a single transaction. Reproduce with `scripts/setup_db.py` (load, derive, two snapshots), `python -m scouting create-admin`, `python -m scouting` and `python bench/run_all.py`.
 
 ![w=0.58 Figure 1. ER diagram (PK/FK marked; NOT NULL/CHECK in `db/schema.sql`). 1:N: club-player, player-appearance; N:M: user-player via `watchlist`.](figures/er.png)
 
@@ -146,6 +146,8 @@ UNION ALL
 SELECT snapshot_id, player_id, season, age, pos_group, ..., comp_strength_eur, 1 AS is_partial
 FROM player_season_partial;
 ```
+
+Reproduce: `python bench/v2/build_snapshots.py` (bases 2013-2024), `python scripts/build_v2_snapshots.py` (bt2026, w2025, w2026), then `python bench/v2/backtest.py run --config bench/v2/configs/final_mv.json --splits val,test` and `python bench/v2/backtest.py baselines --splits val,test`.
 
 ### 3.6 DB connection, transactions and ALL/SOME
 
