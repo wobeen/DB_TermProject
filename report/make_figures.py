@@ -1,5 +1,6 @@
 """Draws report/figures/er.png (ER diagram), perf.png (latency from bench/results/*.csv + v2 growth ranking from
-bench/v2/results/*.json) and gui.png (three GUI screenshots side by side)."""
+bench/v2/results/*.json) and gui.png (three GUI screenshots side by side). For the Korean report it also draws
+er_ko.png (Korean legend), latency_ko.png and growth_ko.png (the two perf panels, Korean labels, Malgun Gothic)."""
 import csv, json
 from pathlib import Path
 import matplotlib
@@ -49,7 +50,16 @@ EDGE = {"C": "#3b6ea5", "D": "#4a8f3a", "S": "#c77a24"}
 W, H0, LH = 1.02, 0.25, 0.15
 
 
-def er():
+ER_LEGEND = {
+    "en": ("Core (raw, 3NF)", "Derived (snapshot-keyed)", "Service", "arrow = FK (child -> parent)",
+           "* denormalized; game_lineup,\ntransfer omitted"),
+    "ko": ("원천 계층 (정규화, 3NF)", "파생 계층 (스냅샷 키)", "서비스 계층", "화살표 = FK (자식 → 부모)",
+           "* 비정규화 열. game_lineup,\ntransfer는 생략"),
+}
+KO_FONT = "Malgun Gothic"
+
+
+def er(lang="en"):
     fig, ax = plt.subplots(figsize=(7.4, 4.4))
     ax.set_xlim(-0.05, 7.25); ax.set_ylim(-0.1, 4.7); ax.axis("off")
     pos = {}
@@ -74,12 +84,14 @@ def er():
         for i, t in enumerate(lines):
             ax.text(x + 0.04, y + h - H0 + 0.05 - i * LH, t, fontsize=4.1, va="top", zorder=4,
                     fontweight="bold" if t.startswith("PK") else "normal")
-    ax.text(7.2, 0.55, "Core (raw, 3NF)", color=EDGE["C"], fontsize=6, ha="right", fontweight="bold")
-    ax.text(7.2, 0.38, "Derived (snapshot-keyed)", color=EDGE["D"], fontsize=6, ha="right", fontweight="bold")
-    ax.text(7.2, 0.21, "Service", color=EDGE["S"], fontsize=6, ha="right", fontweight="bold")
-    ax.text(7.2, 0.04, "arrow = FK (child -> parent)", fontsize=5.2, ha="right")
-    ax.text(7.2, 0.80, "* denormalized; game_lineup,\ntransfer omitted", fontsize=4.8, ha="right", va="bottom")
-    fig.savefig(OUT / "er.png", dpi=300, bbox_inches="tight", pad_inches=0.02)
+    leg = ER_LEGEND[lang]
+    kw = {"family": KO_FONT} if lang == "ko" else {}
+    ax.text(7.2, 0.55, leg[0], color=EDGE["C"], fontsize=6, ha="right", fontweight="bold", **kw)
+    ax.text(7.2, 0.38, leg[1], color=EDGE["D"], fontsize=6, ha="right", fontweight="bold", **kw)
+    ax.text(7.2, 0.21, leg[2], color=EDGE["S"], fontsize=6, ha="right", fontweight="bold", **kw)
+    ax.text(7.2, 0.04, leg[3], fontsize=5.2, ha="right", **kw)
+    ax.text(7.2, 0.80, leg[4], fontsize=4.8, ha="right", va="bottom", **kw)
+    fig.savefig(OUT / ("er.png" if lang == "en" else "er_ko.png"), dpi=300, bbox_inches="tight", pad_inches=0.02)
     plt.close(fig)
 
 
@@ -122,6 +134,50 @@ def perf():
     fig.savefig(OUT / "perf.png", dpi=300); plt.close(fig)
 
 
+def perf_ko():
+    """Korean copies of the two perf.png panels as separate figures (same sources), for report_ko.md."""
+    summ = list(csv.DictReader(open(ROOT / "bench/results/query_summary.csv")))
+    v2 = ROOT / "bench/v2/results"
+    final = json.load(open(v2 / "final_mv.json", encoding="utf-8"))["test"]["agg"]["all"]
+    base = {m: d["agg"]["all"] for m, d in
+            json.load(open(v2 / "baselines_val_test_rerun.json", encoding="utf-8"))["test"].items()}
+    with plt.rc_context({"font.family": KO_FONT, "axes.unicode_minus": False}):
+        fig, a1 = plt.subplots(figsize=(6.4, 2.9))
+        qs = ["Q1", "Q2", "Q3"]; cfg = ["B1", "B2", "P"]
+        colr = {"B1": "#9aa5b1", "B2": "#4c78a8", "P": "#e45756"}
+        lab = {"B1": "B1 원천 재계산, 인덱스 없음", "B2": "B2 원천 재계산 + 인덱스", "P": "P 파생 테이블 + 인덱스"}
+        for i, c in enumerate(cfg):
+            vals = [float(next(r for r in summ if r["query"] == q and r["config"] == c)["median_ms"]) for q in qs]
+            xs = [j + (i - 1) * 0.27 for j in range(3)]
+            a1.bar(xs, vals, 0.26, color=colr[c], label=lab[c])
+            for x, v in zip(xs, vals):
+                a1.text(x, v * 1.12, f"{v:,.2f}", ha="center", fontsize=6.5)
+        a1.set_yscale("log"); a1.set_ylim(0.1, 3e5); a1.set_xticks(range(3))
+        a1.yaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,g}"))
+        a1.set_xticklabels(["Q1 시즌별 기록", "Q2 동나이대 백분위", "Q3 유사 선수 k-NN (k=10)"], fontsize=8)
+        a1.set_ylabel("중앙값 지연 시간 (ms, 로그 축)", fontsize=8); a1.tick_params(axis="y", labelsize=7)
+        a1.legend(fontsize=7, ncol=3, loc="upper center", frameon=False)
+        fig.tight_layout(); fig.savefig(OUT / "latency_ko.png", dpi=300); plt.close(fig)
+
+        fig, a2 = plt.subplots(figsize=(6.4, 2.7))
+        ms = [("v2 성장 점수\n(S2+S3)", final), ("싼 선수 순\n(시장가치 오름차순)", base["mv_asc"]),
+              ("무작위\n(시드 10개 평균)", base["random"]), ("비싼 선수 순\n(시장가치 내림차순)", base["mv_desc"])]
+        for i, (key, lab2, col) in enumerate((("growth_rho", "Spearman ρ", "#4c78a8"), ("growth_p10", "P@10", "#f58518"))):
+            xs = [j + (i - 0.5) * 0.38 for j in range(len(ms))]
+            vals = [m[1][key] for m in ms]
+            a2.bar(xs, vals, 0.36, color=col, label=lab2)
+            for x, v in zip(xs, vals):
+                a2.text(x, v + (0.008 if v >= 0 else -0.032), f"{v:.3f}", ha="center", fontsize=7)
+        a2.axhline(0, color="#555", lw=0.6)
+        a2.set_xticks(range(len(ms))); a2.set_xticklabels([m[0] for m in ms], fontsize=7.5)
+        a2.set_ylabel("test 코호트 28개 평균", fontsize=8); a2.tick_params(axis="y", labelsize=7)
+        a2.set_ylim(-0.26, 0.36); a2.legend(fontsize=7.5, ncol=2, loc="upper right", frameon=False)
+        for a in (a1, a2):
+            for s in ("top", "right"):
+                a.spines[s].set_visible(False)
+        fig.tight_layout(); fig.savefig(OUT / "growth_ko.png", dpi=300); plt.close(fig)
+
+
 def gui():
     """Compose the Tkinter figure: search (left), career (middle), undervalued-prospects tab (right)."""
     from PIL import Image
@@ -136,4 +192,4 @@ def gui():
 
 
 if __name__ == "__main__":
-    OUT.mkdir(exist_ok=True); er(); perf(); gui(); print("ok")
+    OUT.mkdir(exist_ok=True); er(); perf(); gui(); er("ko"); perf_ko(); print("ok")
