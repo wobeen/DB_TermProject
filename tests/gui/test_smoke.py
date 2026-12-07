@@ -3,6 +3,7 @@ import tkinter as tk
 
 import pytest
 
+from scouting.gui import theme
 from scouting.gui.app import ScoutingApp
 
 
@@ -551,5 +552,97 @@ def test_prospects_tab_select_open_career_and_back(v2_path, tk_root):
         app.open_career(200)
         _wait(root, lambda: app.career.card is not None and app.career.card["player_id"] == 200)
         assert app.career.back_btn.cget("text") == "검색 결과로"
+    finally:
+        _dispose(app)
+
+
+def test_compare_tab_add_remove_limits_and_career_roundtrip(career_path, tk_root):
+    from scouting.db import connect
+    from tests.gui.career_synth import add_player, add_val
+
+    conn = connect(career_path)
+    add_val(conn, 302, "2023-06-01", 2_000_000)                 # 차트 선이 셋이 되도록 302·303 에도 시장가치
+    add_val(conn, 303, "2024-06-01", 1_000_000)
+    add_player(conn, 310, "Extra One", "2001-01-01")
+    add_player(conn, 311, "Extra Two", "2002-01-01")
+    conn.commit()
+    conn.close()
+    root = tk_root
+    _show(root)
+    app = ScoutingApp(root, career_path)
+    try:
+        view = app.compare
+        app.tab_buttons["compare"].invoke()
+        root.update()
+        assert str(app.tab_buttons["compare"].cget("style")) == "TabOn.TButton"
+        assert view.empty.winfo_ismapped() and "2명 이상" in view.empty.cget("text")    # 2명 전에는 빈 화면
+        # 이름 칸(연관검색어)으로 두 명
+        for text, pid in (("career guy", 301), ("other guy", 302)):
+            _type(root, view.auto, text, view.name)
+            assert view.auto.items[0]["player_id"] == pid
+            view.auto.on_down(None)
+            view.auto.on_return(None)
+            assert view.name.get() == "" and view.ids[-1] == pid
+        assert view.chip_names() == ["● Career Guy", "■ Other Guy"]
+        # 검색 결과의 '비교에 추가': 화면은 검색 그대로, 상태줄로 알린다
+        app.show_search()
+        app.search.nat.set("Korea, South")
+        app.search.search()
+        _wait(root, lambda: len(app.search.tree.get_children()) == 2)
+        app.search.tree.selection_set("303")
+        app.search.compare_btn.invoke()
+        assert app.origin == "search" and "Never Played을(를) 비교에 추가했습니다 (3/4명)" in app.status_var.get()
+        assert app.tab_buttons["compare"].cget("text") == "선수 비교 (3)"
+        app.show_compare()
+        _wait(root, lambda: view.ready() and len(view.shown) == 3)
+        root.update()
+        assert not view.empty.winfo_ismapped()
+        assert set(view.lines) == {301, 302, 303} and all(line in view.ax.get_lines() for line in view.lines.values())
+        assert [line.get_color() for line in view.lines.values()] == list(theme.SERIES[:3])    # 칩·선·표 머리 같은 색
+        assert view.summary_players() == [301, 302, 303]
+        assert view.summary_cells[("league_minutes", 0)].cget("text") == "200분"
+        assert view.age_tree.cget("displaycolumns") == ("age", "p0", "p1", "p2")
+        ages = [view.age_tree.item(i, "values")[0] for i in view.age_tree.get_children()]
+        assert ages == [f"{a}세" for a in range(23, 34)]               # 301(23, 24세) ~ 302(33세), 빈 나이도 한 줄
+        first = view.age_tree.get_children()[0]
+        assert view.age_tree.item(first, "values")[1:4] == ("Alpha · 120분 · 4", "", "")    # 구단은 짧은 이름
+        # 하나 빼기: 나머지 색은 그대로
+        view.remove(302)
+        root.update()
+        assert view.ids == [301, 303] and set(view.lines) == {301, 303} and view.summary_players() == [301, 303]
+        assert view.lines[303].get_color() == theme.SERIES[2] and len(view.chip_names()) == 2
+        # 4명까지, 다섯째는 거절, 중복은 무시
+        assert view.add(310, "Extra One") == "added" and view.add(311, "Extra Two") == "added"
+        assert view.slots[310] == 1                                      # 빈 색 번호를 다시 쓴다
+        assert view.add(302, "Other Guy") == "full"
+        root.update()
+        assert view.ids == [301, 303, 310, 311] and "최대 4명" in app.status_var.get()
+        assert view.note.winfo_ismapped() and "최대 4명" in view.note.cget("text")
+        assert view.add(301, "Career Guy") == "duplicate" and view.ids == [301, 303, 310, 311]
+        assert "이미 비교 목록에 있습니다" in app.status_var.get()
+        _wait(root, lambda: view.ready() and len(view.shown) == 4)
+        # 나이별 표의 열을 더블클릭하면 커리어, 돌아가기는 비교 탭으로
+        root.update()
+        x = view.age_tree.column("age", "width") + 20                   # 첫 선수 열 ('#2'), 테두리 몇 px 를 넘어서
+        assert view.age_tree.identify_column(x) == "#2"
+        assert view.on_age_double(type("Event", (), {"x": x, "y": 5})()) == "break"
+        _wait(root, lambda: app.career.card is not None and app.career.card["player_id"] == 301)
+        assert app.career.back_btn.cget("text") == "선수 비교로"
+        assert str(app.tab_buttons["compare"].cget("style")) == "TabOn.TButton"
+        app.career.compare_btn.invoke()                                 # 커리어 화면의 '비교에 추가'도 같은 규칙
+        assert "이미 비교 목록에 있습니다" in app.status_var.get() and app.origin == "compare"
+        app.go_back()
+        assert app.origin == "compare" and view.ids == [301, 303, 310, 311]
+        assert str(app.tab_buttons["compare"].cget("style")) == "TabOn.TButton"
+        # 연도 기준으로 바꿔도 선이 그대로, 점 위 hover 는 선수·날짜·나이·금액
+        view.axis_buttons["date"].invoke()
+        root.update()
+        assert str(view.axis_buttons["date"].cget("style")) == "SegOn.TButton" and set(view.lines) == {301, 303}
+        import matplotlib.dates as mdates
+        from datetime import datetime
+        view.last_motion = 0
+        view.on_motion(_motion(view.canvas, view.ax, mdates.date2num(datetime(2025, 5, 1)), 12.0))
+        assert view.hover_tip.get_visible()
+        assert view.hover_tip.get_text().split("\n") == ["Career Guy", "2025-05-01 · 만 25.3세", "€12.0M"]
     finally:
         _dispose(app)

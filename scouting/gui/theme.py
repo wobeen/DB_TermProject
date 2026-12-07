@@ -29,6 +29,16 @@ ZEBRA = mix(PAPER, PITCH_LINE, 0.3)       # 흰 표 위의 얇은 줄무늬
 TURF_2_TINT = mix(TURF_2)                 # 전체 대회 막대 (45% 틴트)
 YOUTH = "#A9C7B5"                         # 커리어 띠의 유스 블록 (INK 글씨)
 
+# 선수 비교 시리즈 4색 (칩·선·표 머리 표시에 같은 색). 키트의 TURF_2 초록과 INK 를 다시 쓰고, Okabe-Ito 계열의
+# 하늘색·주홍을 더했다. 적록·청황 색각 이상 시뮬레이션(Machado 2009)에서 어느 두 색도 ΔE 22 이상 떨어진다.
+# 색만으로 구분하지 않도록 시리즈마다 점 모양(SERIES_MARKERS, 글자 SERIES_GLYPHS)도 다르게 쓴다.
+# CARD_YELLOW 는 강조색 하나로 남겨 두기 위해 시리즈에 쓰지 않는다.
+SERIES = (TURF_2, "#4A9FDB", "#C8551A", INK)
+SERIES_TEXT = (PITCH_LINE, INK, PITCH_LINE, PITCH_LINE)     # 칩 위 글씨 (하늘색 칩만 INK, 대비 5:1 이상)
+SERIES_MARKERS = ("o", "s", "^", "D")
+SERIES_GLYPHS = ("●", "■", "▲", "◆")
+BEST_TINT = mix(CARD_YELLOW, PITCH_LINE, 0.72)         # 비교 표에서 가장 큰 값 칸의 옅은 바탕
+
 KO_ORDER = ("Noto Sans KR", "맑은 고딕", "Malgun Gothic", "Segoe UI")
 DISPLAY_ORDER = ("Bahnschrift SemiBold Condensed", "Bahnschrift SemiBold", "Bahnschrift", "Segoe UI Semibold")
 NUM_ORDER = ("Bahnschrift", "Segoe UI")
@@ -199,7 +209,20 @@ def configure_ttk(style, fonts: Fonts, display_scale: float, tree_linespace: int
             ("Treeitem.text", {"side": "left", "sticky": ""})]})]})])
     style.map("Treeview", background=[("selected", CARD_YELLOW)], foreground=[("selected", INK)])
     style.map("Season.Treeview", background=[("selected", CARD_YELLOW)], foreground=[("selected", INK)])
+    # 선수 비교의 나이별 표: 열 머리의 시리즈 표시(그림)를 이름 왼쪽에 둔다 (기본 Treeheading 은 그림이 오른쪽).
+    style.configure("Compare.Treeview", **tree_kw)
+    style.map("Compare.Treeview", background=[("selected", CARD_YELLOW)], foreground=[("selected", INK)])
+    style.layout("Compare.Treeview.Heading", [("Treeheading.cell", {"sticky": "nswe"}), ("Treeheading.border", {
+        "sticky": "nswe", "children": [("Treeheading.padding", {"sticky": "nswe", "children": [
+            ("Treeheading.image", {"side": "left", "sticky": ""}),
+            ("Treeheading.text", {"sticky": "we"})]})]})])
     style.configure("Treeview.Heading", background=PAPER, foreground=MUTED, relief="flat", borderwidth=0,
                     font=fonts.semibold(9), padding=(round(4 * display_scale), pad), lightcolor=PAPER,
                     darkcolor=PAPER, bordercolor=RULE)
     style.map("Treeview.Heading", background=[("active", PAPER)], relief=[("pressed", "flat")])
+    # 흰 표 안의 작은 글자 단추 (선수 비교 요약 표의 '커리어 보기')
+    style.configure("Link.TButton", background=PITCH_LINE, foreground=TURF_2, bordercolor=PITCH_LINE,
+                    lightcolor=PITCH_LINE, darkcolor=PITCH_LINE, relief="flat",
+                    padding=(round(4 * display_scale), 0), font=(fonts.ko, SIZES["label"], "underline"))
+    style.map("Link.TButton", background=[("active", PAPER)], foreground=[("active", TURF)],
+              bordercolor=[("focus", CARD_YELLOW)])

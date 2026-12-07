@@ -62,6 +62,8 @@ class CareerView(ttk.Frame):
         nav.pack(fill="x", pady=(10, 0), **pad)
         self.back_btn = ttk.Button(nav, text="검색 결과로", command=app.go_back)
         self.back_btn.pack(side="left")
+        self.compare_btn = ttk.Button(nav, text="비교에 추가", command=self.add_to_compare)
+        self.compare_btn.pack(side="left", padx=(8, 0))
         self.pager = ttk.Frame(nav)
         self.prev_btn = ttk.Button(self.pager, text="이전 선수", command=lambda: self.step(-1))
         self.pos_label = ttk.Label(self.pager, text="", style="Pill.TLabel")
@@ -194,7 +196,8 @@ class CareerView(ttk.Frame):
 
     # --- navigation (검색 결과 안의 이전/다음 선수) ---------------------------
     def refresh_nav(self):
-        self.back_btn.configure(text="저평가 유망주로" if self.app.origin == "prospects" else "검색 결과로")
+        back = {"prospects": "저평가 유망주로", "compare": "선수 비교로"}.get(self.app.origin, "검색 결과로")
+        self.back_btn.configure(text=back)
         self.pager.pack_forget()
         total = self.app.search.total
         if self.index is None or not total:
@@ -207,6 +210,11 @@ class CareerView(ttk.Frame):
     def step(self, delta: int):
         if self.index is not None:
             self.app.search.open_index(self.index + delta)
+
+    def add_to_compare(self):
+        """검색 결과의 '비교에 추가'와 같다: 화면은 그대로, 상태줄로 알린다."""
+        if self.card:
+            self.app.add_to_compare(self.card["player_id"], self.card["name"])
 
     # --- loading ------------------------------------------------------------
     def load(self, player_id, index=None):

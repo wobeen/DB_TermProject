@@ -20,7 +20,7 @@ enable_dpi_awareness()
 
 class ScoutingApp:
     def __init__(self, root: tk.Tk, db_path=None):
-        from .views import CareerView, ProspectsView, SearchView
+        from .views import CareerView, CompareView, ProspectsView, SearchView
 
         self.root = root
         self.dpi = configure_tk_scaling(root)
@@ -52,7 +52,8 @@ class ScoutingApp:
         tabs.pack(side="left", padx=(10, 0), fill="y")
         self.tab_buttons = {}
         for key, text, command in (("search", "선수 검색", self.show_search),
-                                   ("prospects", logic.PROSPECTS_TITLE, self.show_prospects)):
+                                   ("prospects", logic.PROSPECTS_TITLE, self.show_prospects),
+                                   ("compare", logic.COMPARE_TITLE, self.show_compare)):
             button = ttk.Button(tabs, text=text, style="TabOff.TButton", command=command, takefocus=0)
             button.pack(side="left", fill="y", padx=(0, 2))
             self.tab_buttons[key] = button
@@ -69,7 +70,8 @@ class ScoutingApp:
         self.search = SearchView(self, self.stage)
         self.career = CareerView(self, self.stage)
         self.prospects = ProspectsView(self, self.stage)
-        for view in (self.search, self.career, self.prospects):
+        self.compare = CompareView(self, self.stage)
+        for view in (self.search, self.career, self.prospects, self.compare):
             view.place(relx=0, rely=0, relwidth=1, relheight=1)
         self.jobs = BackgroundJobs(root, self.db_path, self.set_status)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -98,20 +100,34 @@ class ScoutingApp:
         self.prospects.tkraise()
         self.prospects.on_show()
 
+    def show_compare(self):
+        self.origin = "compare"
+        self._mark_tab("compare")
+        self.compare.tkraise()
+        self.compare.on_show()
+
     def show_career(self):
         self._mark_tab(self.origin)
         self.career.tkraise()
         self.career.refresh_nav()
 
     def go_back(self):
-        """커리어 화면에서 연 곳(검색 / 저평가 유망주)으로 돌아간다."""
-        (self.show_prospects if self.origin == "prospects" else self.show_search)()
+        """커리어 화면에서 연 곳(검색 / 저평가 유망주 / 선수 비교)으로 돌아간다."""
+        {"prospects": self.show_prospects, "compare": self.show_compare}.get(self.origin, self.show_search)()
 
     def open_career(self, player_id: int, index: int | None = None, *, origin: str = "search"):
         """index: 검색 결과 안의 위치(이전/다음 선수용). 검색 없이 열면 None. origin: 돌아갈 화면."""
         self.origin = origin
         self.career.load(player_id, index if origin == "search" else None)
         self.show_career()
+
+    def add_to_compare(self, player_id: int, name: str | None = None) -> str:
+        """검색 결과·커리어 화면의 '비교에 추가': 화면은 그대로 두고 상태줄로 알린다 (탭 이름에 인원 표시)."""
+        return self.compare.add(player_id, name)
+
+    def set_compare_count(self, count: int):
+        self.tab_buttons["compare"].configure(
+            text=f"{logic.COMPARE_TITLE} ({count})" if count else logic.COMPARE_TITLE)
 
     # --- misc ---------------------------------------------------------------
     def set_status(self, text):

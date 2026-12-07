@@ -144,10 +144,17 @@ class SearchView(ttk.Frame):
         self.tree.tag_configure("zebra1", background=theme.ZEBRA)
         self.tree.bind("<Double-1>", lambda _e: self.open_selected())
         self.tree.bind("<Return>", lambda _e: self.open_selected())
+        self.menu = tk.Menu(self.tree, tearoff=0, font=app.fonts.spec("body"), background=theme.PITCH_LINE,
+                            foreground=theme.INK, activebackground=theme.CARD_YELLOW, activeforeground=theme.INK)
+        self.menu.add_command(label="커리어 보기", command=self.open_selected)
+        self.menu.add_command(label="비교에 추가", command=self.add_selected_to_compare)
+        self.tree.bind("<Button-3>", self.on_context_menu)
         self.empty = ttk.Label(self.tree, text=logic.EMPTY_SEARCH, style="Empty.TLabel")
         foot = ttk.Frame(right)
         foot.pack(fill="x", pady=(6, 0))
         ttk.Button(foot, text="커리어 보기", style="Primary.TButton", command=self.open_selected).pack(side="right")
+        self.compare_btn = ttk.Button(foot, text="비교에 추가", command=self.add_selected_to_compare)
+        self.compare_btn.pack(side="right", padx=(0, 8))
         self.next = ttk.Button(foot, text="다음", command=lambda: self.search(self.page + 1, use_last=True),
                                state="disabled")
         self.next.pack(side="right", padx=8)
@@ -342,3 +349,19 @@ class SearchView(ttk.Frame):
             self.app.error(ValueError("선수를 선택해 주세요."))
             return
         self.app.open_career(player_id, self.page * PAGE_SIZE + self.tree.index(self.tree.selection()[0]))
+
+    def add_selected_to_compare(self):
+        """선택한 선수를 비교 목록에 더한다 (커리어 화면의 '비교에 추가'와 같이 화면은 그대로, 상태줄로 알림)."""
+        player_id = self.selected_pid()
+        if player_id is None:
+            self.app.error(ValueError("선수를 선택해 주세요."))
+            return None
+        return self.app.add_to_compare(player_id, self.tree.set(str(player_id), "name"))
+
+    def on_context_menu(self, event):
+        iid = self.tree.identify_row(event.y)
+        if not iid:
+            return
+        self.tree.selection_set(iid)
+        self.tree.focus(iid)
+        self.menu.tk_popup(event.x_root, event.y_root)

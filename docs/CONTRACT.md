@@ -275,6 +275,16 @@ transfer_history(conn, player_id, *, cutoff=None) -> list[dict]   # cutoff 이�
 career_seasons(conn, player_id, *, league_only=False) -> list[dict]   # 시즌 x 구단 x 대회
 first_appearance_date(conn, player_id) -> str | None
 latest_snapshot_season(conn, snapshot_id, player_id) -> int | None
+# --- GUI '선수 비교' 탭 (services/compare.py). 새 SQL 없음: 위 player_card / valuation_history /
+#     career_seasons(league_only=True) / transfer_history 를 선수마다 한 번씩 부른다 ---
+compare_players(conn, player_ids, *, cutoff=None) -> list[dict]
+# 입력 순서 그대로, 없는 player_id 는 예외 없이 건너뛴다(호출자는 player_id 로 맞춘다). cutoff=None 이면 data_cutoff()['game'].
+# 항목: {player_id, name, summary, valuations: [{date, age, value_eur, club_name}], by_age: [{age, season, club_id,
+#        club_name, clubs, apps, minutes, goals, assists, ga}]}
+# summary: 포지션·국적·생년월일·age(기준일 만 나이)·현재 구단·현재 가치·peak_value_eur/peak_date/peak_age(처음 최고값에 닿은 날),
+#          league_seasons/apps/minutes/goals/assists(= career_seasons(league_only=True) 소계 합), ga_per90,
+#          u21_minutes(시즌 시작 7/1 나이 21 미만 시즌의 리그 분), transfers(기준일까지), max_fee_eur
+# 나이별 행의 age 는 시즌 시작(7/1) 만 나이. 실제 DB 4명(음바페·홀란·비니시우스·벨링엄) 약 16~22 ms.
 ```
 비밀번호 해시: `hashlib.pbkdf2_hmac('sha256', ..., iterations=200_000)`, 형식은 `pbkdf2_sha256$<iter>$<salt_hex>$<hash_hex>`.
 

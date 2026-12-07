@@ -1,6 +1,7 @@
-"""Capture the GUI report figures (search, career, 저평가 유망주) from a DB copy, DPI-aware.
+"""Capture the GUI report figures (search, career, 저평가 유망주, 선수 비교) from a DB copy, DPI-aware.
 
 --prospects-only: 저평가 유망주 탭 두 장만 찍는다.
+--compare-only: 선수 비교 탭 한 장(report/figures/gui_compare.png)만 찍는다.
 """
 
 from __future__ import annotations
@@ -75,8 +76,27 @@ def capture_prospects(app, root, out):
     capture(root, ROOT / "data" / "tasks" / "gui_undervalued_w2019.png")
 
 
+# 같은 세대(1998~2003년생)의 잘 알려진 공격 자원. 이름으로 찾아 첫 후보를 쓴다.
+COMPARE_NAMES = ("Kylian Mbappé", "Erling Haaland", "Vinicius Junior", "Jude Bellingham")
+
+
+def capture_compare(app, root, out):
+    """선수 비교: 네 명, 나이 기준 시장가치 + 요약 표 + 나이별 표."""
+    from scouting.services import players
+
+    for name in COMPARE_NAMES:
+        found = players.suggest_players(app.conn, name, limit=1)
+        assert found and found[0]["name"] == name, (name, found)
+        assert app.add_to_compare(found[0]["player_id"], found[0]["name"]) == "added"
+    app.show_compare()
+    wait(root, app.compare.ready)
+    root.update()
+    capture(root, out / "gui_compare.png")
+
+
 def main():
     prospects_only = "--prospects-only" in sys.argv[1:]
+    compare_only = "--compare-only" in sys.argv[1:]
     source = db.db_path()
     out = ROOT / "report" / "figures"
     if not source.is_file():
@@ -94,6 +114,10 @@ def main():
         root.update()
         if prospects_only:
             capture_prospects(app, root, out)
+            app.close()
+            return
+        if compare_only:
+            capture_compare(app, root, out)
             app.close()
             return
 
@@ -159,6 +183,7 @@ def main():
         app.career.toggle_all()
         capture(root, ROOT / "data" / "tasks" / "gui_oblak.png")
         capture_prospects(app, root, out)
+        capture_compare(app, root, out)
         app.close()
 
 

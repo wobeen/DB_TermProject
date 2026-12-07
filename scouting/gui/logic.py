@@ -616,3 +616,151 @@ def prospect_row(row: Mapping, *, hindsight: bool) -> tuple:
     )
     h = row.get("hindsight") if hindsight else None
     return values + ((eur(h["peak_eur"]) + "  ", multiple_text(h["multiple"]) + "  ") if h else ("", ""))
+
+
+# --- 선수 비교 탭 -------------------------------------------------------------------
+COMPARE_TITLE = "선수 비교"
+COMPARE_MIN, COMPARE_MAX = 2, 4
+COMPARE_INTRO = ("2~4명을 골라 시장가치 흐름, 리그 기록, 나이별 리그 출전을 나란히 봅니다. "
+                 "위 이름 칸에서 고르거나, 검색 결과·커리어 화면의 '비교에 추가'를 누릅니다.")
+COMPARE_EMPTY = COMPARE_INTRO + "\n\n비교할 선수를 2명 이상 추가하세요 (최대 4명)."
+COMPARE_ONE_MORE = COMPARE_INTRO + "\n\n1명 더 추가하면 비교가 나옵니다 (최대 4명)."
+COMPARE_EMPHASIS_NOTE = ("노란 칸: 그 행에서 가장 큰 값 (나이·이적처럼 크고 작음이 우열이 아닌 행은 표시하지 않음). "
+                         "리그 = 수록된 유럽 1부 리그.")
+AGE_AXIS, DATE_AXIS = "age", "date"
+
+
+def compare_add(ids: list, pid: int, limit: int = COMPARE_MAX) -> tuple[list, str]:
+    """비교 목록에 선수를 더한다. (새 목록, 'added' | 'duplicate' | 'full'). 원래 목록은 바꾸지 않는다."""
+    pid = int(pid)
+    if pid in ids:
+        return list(ids), "duplicate"
+    if len(ids) >= limit:
+        return list(ids), "full"
+    return [*ids, pid], "added"
+
+
+def compare_message(outcome: str, name: str, count: int, limit: int = COMPARE_MAX) -> str:
+    """'비교에 추가' 결과를 상태줄 문구로."""
+    if outcome == "duplicate":
+        return f"{name}: 이미 비교 목록에 있습니다 ({count}/{limit}명)."
+    if outcome == "full":
+        return f"비교는 최대 {limit}명까지입니다. '선수 비교' 탭에서 칩의 ×로 한 명을 뺀 뒤 추가하세요."
+    tail = "'선수 비교' 탭에서 봅니다." if count >= COMPARE_MIN else f"{COMPARE_MIN - count}명 더 고르면 비교할 수 있습니다."
+    return f"{name}을(를) 비교에 추가했습니다 ({count}/{limit}명). {tail}"
+
+
+def per90_text(value: object) -> str:
+    """90분당 공격포인트: 1.2478 -> '1.25'."""
+    return "-" if value is None else f"{float(value):.2f}"
+
+
+def count_text(value: object) -> str:
+    return "-" if value is None else f"{int(value):,}"
+
+
+def best_in_row(values: Iterable[object]) -> set[int]:
+    """한 행에서 가장 큰 값의 위치들. None 은 무시하고, 같은 최댓값은 모두 표시한다.
+
+    값이 있는 칸이 둘 미만이거나 모두 같으면 비교할 것이 없으므로 빈 집합.
+    """
+    numbers = [(i, float(v)) for i, v in enumerate(values) if v is not None]
+    if len(numbers) < 2:
+        return set()
+    top = max(v for _i, v in numbers)
+    if all(v == top for _i, v in numbers):
+        return set()
+    return {i for i, v in numbers if v == top}
+
+
+def _dob_cell(s: Mapping) -> str:
+    dob = s.get("date_of_birth")
+    if not dob:
+        return "-"
+    return dob if s.get("age") is None else f"{dob} ({s['age']}세)"
+
+
+def _peak_cell(s: Mapping) -> str:
+    value = s.get("peak_value_eur")
+    if value is None:
+        return "-"
+    return eur(value) + ("" if s.get("peak_age") is None else f" ({s['peak_age']}세)")
+
+
+def _transfer_cell(s: Mapping) -> str:
+    count = s.get("transfers") or 0
+    fee = s.get("max_fee_eur")
+    return f"{count}회" + ("" if fee is None else f" · 최고 {eur(fee)}")
+
+
+def _field(key: str, fmt=None):
+    return lambda s: fmt(s.get(key)) if fmt else (s.get(key) or "-")
+
+
+# (강조에 쓰는 summary 키, 라벨, 칸 글(summary -> str), 강조 여부).
+# 강조는 '가장 큰 값'만 한다. 크고 작음이 우열이 아닌 행(나이·이적)은 하지 않는다.
+COMPARE_ROWS = (
+    ("position", "포지션", lambda s: position_label(s.get("pos_group"), s.get("sub_position")), False),
+    ("nationality", "국적", _field("nationality"), False),
+    ("date_of_birth", "생년월일 (기준일 만 나이)", _dob_cell, False),
+    ("current_club", "현재 구단", _field("current_club"), False),
+    ("current_value_eur", "현재 가치", _field("current_value_eur", eur), True),
+    ("peak_value_eur", "최고 가치 (그때 만 나이)", _peak_cell, True),
+    ("league_seasons", "리그 시즌 수", _field("league_seasons", count_text), True),
+    ("league_apps", "리그 출전", _field("league_apps", count_text), True),
+    ("league_minutes", "리그 출전 시간", _field("league_minutes", minutes_text), True),
+    ("league_goals", "리그 골", _field("league_goals", count_text), True),
+    ("league_assists", "리그 도움", _field("league_assists", count_text), True),
+    ("ga_per90", "90분당 공격포인트", _field("ga_per90", per90_text), True),
+    ("u21_minutes", "21세 전 리그 출전 시간", _field("u21_minutes", minutes_text), True),
+    ("transfers", "이적 · 최고 이적료", _transfer_cell, False),
+)
+
+
+def compare_table(items: Iterable[Mapping]) -> list[dict]:
+    """compare_players 결과 -> 요약 표 행 [{key, label, cells, best}] (열 = 선수, 입력 순서)."""
+    summaries = [item["summary"] for item in items]
+    rows = []
+    for key, label, cell, emphasize in COMPARE_ROWS:
+        best = best_in_row([s.get(key) for s in summaries]) if emphasize else set()
+        rows.append({"key": key, "label": label, "cells": [cell(s) for s in summaries], "best": best})
+    return rows
+
+
+def by_age_cell(row: Mapping | None) -> str:
+    """나이별 표 한 칸: 'Dortmund · 2,410분 · 35' (구단 · 리그 출전 시간 · 골+도움). 그 시즌 구단이 둘 이상이면 '외 n'."""
+    if not row:
+        return ""
+    clubs = row.get("clubs") or [row.get("club_name")]
+    club = shorten_club(clubs[0] or "-")
+    if len(clubs) > 1:
+        club += f" 외 {len(clubs) - 1}"
+    return f"{club} · {row['minutes']:,}분 · {row['ga']}"
+
+
+def by_age_table(items: Iterable[Mapping]) -> list[tuple[int, list[str]]]:
+    """나이별 표: 어느 선수든 리그 기록이 있는 가장 어린 나이부터 가장 많은 나이까지 한 줄씩. 기록 없는 칸은 ''."""
+    per_player = [{r["age"]: r for r in item["by_age"] if r.get("age") is not None} for item in items]
+    ages = [age for rows in per_player for age in rows]
+    if not ages:
+        return []
+    return [(age, [by_age_cell(rows.get(age)) for rows in per_player]) for age in range(min(ages), max(ages) + 1)]
+
+
+def compare_series(valuations: Iterable[Mapping], axis: str) -> dict:
+    """시장가치 선 하나: axis='age' 면 x = 평가일 나이(나이를 모르면 그 점은 뺀다), 'date' 면 x = ISO 날짜.
+
+    {points, x, y(€M), peak(points 안의 위치 | None)}. peak 는 처음으로 최고 값에 닿은 점.
+    """
+    points = [v for v in valuations if axis != AGE_AXIS or v.get("age") is not None]
+    x = [v["age"] if axis == AGE_AXIS else v["date"] for v in points]
+    y = [v["value_eur"] / 1e6 for v in points]
+    peak = y.index(max(y)) if y else None
+    return {"points": points, "x": x, "y": y, "peak": peak}
+
+
+def compare_tooltip(name: str, point: Mapping) -> list[str]:
+    """비교 차트 툴팁: 선수, '날짜 · 만 n.n세', 금액."""
+    age = point.get("age")
+    when = point["date"] + ("" if age is None else f" · 만 {age:.1f}세")
+    return [name, when, eur(point["value_eur"])]
