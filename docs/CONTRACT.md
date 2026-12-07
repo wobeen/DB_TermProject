@@ -121,7 +121,7 @@
   - `cohort_baseline`, `player_season_z`, `world_class_label`은 부분 집계를 쓰지 않는다(완료 시즌만). 부분 시즌에는 metric·z가 없다.
   - `build_snapshot`의 반환 dict에 `partial`(부분 집계 행 수)이 있다. 기존 DB에는 `derive.ensure_partial_schema(conn)`이 이 테이블과 뷰를 만든다.
 - **`v_player_season_asof_all`**: `v_player_season_asof`(완료 시즌, `is_partial = 0`) UNION ALL 같은 스냅샷의 `player_season_partial`(`is_partial = 1`).
-- 겨울 스냅샷은 기본 스냅샷이 아니다. `setup_db.py`는 만들지 않고, 필요한 스크립트(예: `bench/golden.py`의 `w{연도}`, as_of = 연도-01-01)가 그때 만든다.
+- 겨울 스냅샷은 CLI의 기본 스냅샷이 아니다. `setup_db.py`의 마지막 단계(`scripts/build_v2_snapshots.py`)가 v2 기준점 w/bt2013~2024, w2025, w2026, bt2026을 만든다(`--no-v2`면 건너뛴다).
 
 ## 4. 추천·백테스트 규칙 (AppAgent)
 
@@ -151,7 +151,7 @@
   - `k ≤ top_n`이어야 한다. 백테스트 run은 `top_n = 50`.
 
 ### 4.5 유망주 추천기 v2 (`scouting/services/prospects.py`, `bench/v2/`)
-읽기 전용 점수 함수다. CLI와 GUI에는 아직 연결하지 않았다. 스키마 변경은 없다(`prospect_feature` 테이블은 필요 없었다. 스냅샷 하나의 신호 추출이 약 0.1초다).
+읽기 전용 점수 함수다. GUI '저평가 유망주' 탭(`scouting/gui/views/prospects.py`)이 `undervalued_prospects`로 쓴다. CLI에는 연결하지 않았다. 스키마 변경은 없다(`prospect_feature` 테이블은 필요 없었다. 스냅샷 하나의 신호 추출이 약 0.1초다).
 - **기준점(코호트)**: 스냅샷 × 포지션군. 시즌 시작 나이 21세 이하.
   - 여름(as_of 7/1): 마지막 완료 시즌, 리그 900분 이상.
   - 겨울(as_of 1/1): 진행 중 시즌의 `player_season_partial`, 리그 450분 이상.
@@ -216,7 +216,7 @@ pipeline.derive.create_snapshot(conn, name: str, as_of_date: str) -> int        
 pipeline.derive.build_snapshot(conn, snapshot_id: int) -> dict                         # baseline, z, label 전부
 pipeline.derive.build_labels(conn, snapshot_id: int, def_id: int | None = None) -> int # 정의 수정 후 재계산용
 ```
-`scripts/setup_db.py [--db PATH] [--raw data/raw] [--force]`: 빈 DB 생성(`apply_sql`) → 다운로드 → 적재 → 파생 → 기본 스냅샷 2개 빌드. 각 단계 소요 시간을 출력한다.
+`scripts/setup_db.py [--db PATH] [--raw data/raw] [--force] [--no-v2]`: 빈 DB 생성(`apply_sql`) → 다운로드 → 적재 → 파생 → 기본 스냅샷 2개 빌드 → v2 기준점 27개(`scripts/build_v2_snapshots.py`, `--no-v2`면 생략). 각 단계 소요 시간을 출력한다.
 
 ### 6.3 `scouting/` (AppAgent)
 ```python

@@ -1,6 +1,6 @@
-"""빈 DB 생성 → 다운로드 → 적재 → 파생 → 기본 스냅샷 빌드 (CONTRACT §6.2).
+"""빈 DB 생성 → 다운로드 → 적재 → 파생 → 기본 스냅샷 → v2 기준점 스냅샷 빌드 (CONTRACT §6.2).
 
-사용: python scripts/setup_db.py [--db PATH] [--raw data/raw] [--force]
+사용: python scripts/setup_db.py [--db PATH] [--raw data/raw] [--force] [--no-v2]
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ sys.path.insert(0, str(ROOT))
 
 from pipeline import derive, download, load  # noqa: E402
 from scouting.db import apply_sql, connect, db_path  # noqa: E402
+from scripts.build_v2_snapshots import build_all as build_v2_bases  # noqa: E402
 
 SNAPSHOTS = (("current", "2026-07-07"), ("bt2018", "2018-07-01"))
 SQL_BEFORE_LOAD = ("schema.sql", "views.sql", "reference_data.sql")
@@ -43,6 +44,8 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--db", default=None, help="DB 경로 (기본 data/scouting.sqlite)")
     ap.add_argument("--raw", default=str(ROOT / "data" / "raw"), help="원천 디렉터리")
     ap.add_argument("--force", action="store_true", help="기존 DB를 지우고 다시 만든다")
+    ap.add_argument("--no-v2", action="store_true",
+                    help="저평가 유망주 탭·v2 백테스트용 기준점(w/bt2013~2026)을 만들지 않는다")
     args = ap.parse_args(argv)
 
     path = db_path(args.db)
@@ -96,9 +99,14 @@ def main(argv: list[str] | None = None) -> int:
         tm.step(f"7. 스냅샷 {name} (as_of {as_of})", time.perf_counter() - t0,
                 f"baseline {rep['baseline']:,}, z {rep['z']:,}, label {rep['labels']:,}, built_at {rep['built_at']}")
 
+    if not args.no_v2:
+        t0 = time.perf_counter()
+        built = build_v2_bases(conn, log=lambda line: print(f"     {line}", flush=True))
+        tm.step("8. v2 기준점 스냅샷(scripts/build_v2_snapshots.py)", time.perf_counter() - t0, f"{len(built)}개")
+
     t0 = time.perf_counter()
     violations = conn.execute("PRAGMA foreign_key_check").fetchall()
-    tm.step("8. foreign_key_check", time.perf_counter() - t0, f"{len(violations)}행")
+    tm.step("9. foreign_key_check", time.perf_counter() - t0, f"{len(violations)}행")
     conn.execute("PRAGMA optimize")
     conn.execute("ANALYZE")
 

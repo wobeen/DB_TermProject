@@ -23,21 +23,29 @@ def _show(root):
     root.update()
 
 
+def _wait_mapped(root, widget, timeout=10):
+    """창이 막 만들어졌을 때 OS 가 위젯을 실제로 띄우기(map)까지 걸리는 시간을 기다린다. 부하가 크면 1초를 넘긴다."""
+    until = time.time() + timeout
+    while time.time() < until and not widget.winfo_ismapped():
+        root.update()
+        time.sleep(.01)
+    assert widget.winfo_ismapped()
+
+
 def _type(root, auto, text, entry_var):
     """입력 칸에 글자를 넣은 것처럼 연관검색어 흐름을 돌린다 (150 ms 디바운스 포함).
 
-    다른 프로그램이 창을 건드리면(포커스/크기 변화) 팝업이 정상적으로 닫히므로, 그런 경우에만 두 번까지 다시 시도한다.
+    사람은 화면에 보이는 칸에만 입력하므로 먼저 칸이 map 되기를 기다린다. 기다리지 않으면 부하가 큰 기계에서
+    디바운스가 map 보다 먼저 끝나고, show() 가 '보이지 않는 칸'으로 보고 팝업을 닫는다.
     """
-    for attempt in range(3):
-        entry_var.set(text)
-        auto.last_text = ""                                        # 새로 입력한 것처럼
-        auto.on_key(type("Key", (), {"keysym": "x"})())
-        until = time.time() + 5
-        while time.time() < until and not auto.is_open():
-            root.update()
-            time.sleep(.01)
-        if auto.is_open():
-            return
+    _wait_mapped(root, auto.entry)
+    entry_var.set(text)
+    auto.last_text = ""                                        # 새로 입력한 것처럼
+    auto.on_key(type("Key", (), {"keysym": "x"})())
+    until = time.time() + 5
+    while time.time() < until and not auto.is_open():
+        root.update()
+        time.sleep(.01)
     assert auto.is_open()
 
 

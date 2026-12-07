@@ -31,13 +31,14 @@
    ```bash
    git clone https://github.com/wobeen/DB_TermProject.git && cd DB_TermProject
    pip install -r requirements.txt
-   python scripts/setup_db.py          # 약 10분, 디스크 약 1.3GB
+   python scripts/setup_db.py          # 기본 스냅샷까지 약 10분 + v2 기준점 27개(저평가 유망주 탭용), DB 약 1.8GB. --no-v2 로 생략 가능
    python -m scouting create-admin admin --password admin1234
    python -m scouting.gui              # GUI
    python -m scouting                  # CLI
    python -m pytest -q
    ```
-   백테스트 스냅샷 `bt2019`, `bt2020`은 `python bench/run_all.py`(약 50분)가 추가한다.
+   `python bench/run_all.py`(약 50분)는 성능·백테스트 결과를 다시 만든다. v1 백테스트가 쓰는 `bt2019`, `bt2020`은 v2 기준점에 이미 들어 있다.
+   - 저평가 유망주 탭은 v2 기준점이 있어야 동작한다. `setup_db.py`가 v2 기준점을 만들게 바뀐 뒤(2026-12)에는 빈 상태에서 다시 재현하지 않았다.
 
 ## 추천기 v2 작업
 목표는 월클 판정(임의 기준) 대신 **수준**(3년 내 최고 가치가 동기 코호트 상위권)과 **저평가**(당시 가치 대비 3년 상승 배수)를 맞히는 것이다.

@@ -750,12 +750,13 @@ cProfile 결과도 같은 결론이다. 시간 대부분이 SQL 실행 호출에
 
 ```text
 pip install -r requirements.txt      # pytest, matplotlib (테스트·벤치용)
-python scripts/setup_db.py           # 다운로드, 적재, 파생 계산, 스냅샷 current·bt2018
+python scripts/setup_db.py           # 다운로드, 적재, 파생 계산, 스냅샷 current·bt2018, v2 기준점 27개
 python -m scouting create-admin admin --password admin1234
 ```
 
 - `data/`는 git에 없다. 새로 받은 저장소에서는 `setup_db.py`를 먼저 실행한다.
-- 옵션: `--db PATH`, `--raw data/raw`, `--force`(기존 DB를 지우고 다시 만든다).
+- 옵션: `--db PATH`, `--raw data/raw`, `--force`(기존 DB를 지우고 다시 만든다), `--no-v2`(v2 기준점을 만들지 않는다).
+- v2 기준점은 저평가 유망주 탭과 v2 백테스트가 쓴다(w/bt2013~2024, w2025, w2026, bt2026). `--no-v2`로 만든 DB는 나중에 `python scripts/build_v2_snapshots.py`로 채운다(이미 있는 것은 건너뛴다).
 
 ### 10.2 CLI와 GUI
 
@@ -763,7 +764,7 @@ python -m scouting create-admin admin --password admin1234
 python -m scouting                    # CLI, 기본 DB data/scouting.sqlite
 python -m scouting --db PATH          # 다른 DB 파일
 python -m scouting.gui                # GUI (읽기 전용 커리어 탐색기)
-python scripts/build_v2_snapshots.py  # GUI 저평가 유망주 탭의 최신 기준점 bt2026, w2025, w2026
+python scripts/build_v2_snapshots.py  # v2 기준점 (setup_db.py 가 이미 만든다. 없는 것만 만든다)
 python scripts/capture_gui.py         # 보고서용 GUI 스크린샷 (DB 복사본 사용)
 ```
 
@@ -773,7 +774,7 @@ python scripts/capture_gui.py         # 보고서용 GUI 스크린샷 (DB 복사
 python -m pytest -q                   # tests/pipeline, app, gui, v2
 python bench/run_all.py               # B1/B2/P 지연 시간, 갱신 비용, EXPLAIN, cProfile, 백테스트
 python bench/run_all.py --quick       # 반복 5회, 스냅샷 bt2018만
-python bench/v2/build_snapshots.py    # v2 과거 기준점 2013~2024
+python bench/v2/build_snapshots.py    # 백테스트 당시 쓴 과거 기준점 스크립트 (setup_db.py 가 이미 만든다)
 python bench/v2/backtest.py run --config bench/v2/configs/final_mv.json --splits val,test
 python bench/v2/backtest.py baselines --splits val,test
 ```

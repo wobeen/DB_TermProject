@@ -560,6 +560,9 @@ PROSPECT_POSITIONS = (("공격수", "FW"), ("미드필더", "MF"), ("수비수",
 BLOCK_LABELS = (("time", "출전"), ("stage", "무대 수준"), ("output", "기록"), ("value", "시장가치"),
                 ("momentum", "상승세"), ("youth", "나이"))
 HINDSIGHT_HEADING = "결과(사후)"
+NO_VALUE_TABLE = "가치 없음"
+NO_VALUE_NOTE = ("기준 시점 시장가치 기록이 없어 기대 가치와 비교하지 못했습니다. 이 항목은 코호트 중간값으로 처리해, "
+                 "순위는 주로 비슷한 선수 상승으로 정해졌습니다.")
 
 
 def base_point_label(as_of: str, kind: str) -> str:
@@ -608,7 +611,8 @@ def prospect_row(row: Mapping, *, hindsight: bool) -> tuple:
     values = (
         str(row["rank"]), row["name"], str(row["age"]) + "  ", row.get("club_name") or "-",
         minutes_text(row.get("league_minutes")) + "  ", eur(row.get("value_eur")) + "  ",
-        multiple_text(row.get("s2_multiple")) + "  ", gap_text(row.get("s3_gap"), short=True) + "  ",
+        multiple_text(row.get("s2_multiple")) + "  ",
+        (NO_VALUE_TABLE if row.get("value_eur") is None else gap_text(row.get("s3_gap"), short=True)) + "  ",
     )
     h = row.get("hindsight") if hindsight else None
     return values + ((eur(h["peak_eur"]) + "  ", multiple_text(h["multiple"]) + "  ") if h else ("", ""))

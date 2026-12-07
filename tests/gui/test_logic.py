@@ -368,3 +368,10 @@ def test_prospect_row_hides_hindsight():
     shown = logic.prospect_row(row, hindsight=True)
     assert shown[-2:] == ("€30.0M  ", "×15  ") and shown[6] == "×3.1  "
     assert logic.prospect_row(row, hindsight=False)[-2:] == ("", "")
+
+
+def test_prospect_row_marks_missing_value():
+    row = {"rank": 19, "name": "B", "age": 18, "club_name": "C", "league_minutes": 700, "value_eur": None,
+           "s2_multiple": 5.1, "s3_gap": None, "hindsight": None}
+    shown = logic.prospect_row(row, hindsight=False)
+    assert shown[5] == "-  " and shown[7] == "가치 없음  "

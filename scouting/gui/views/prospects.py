@@ -15,6 +15,9 @@ from ..common import clear_tree, make_tree
 
 TOP_N = 20
 BAR_W, BAR_H = 150, 9
+# 사후 두 열이 붙으면 이름·구단 칸이 좁아져 긴 이름이 잘린다. 그때만 줄이는 열(논리 px)과 짧은 제목.
+HINDSIGHT_COMPACT = {"rank": 32, "s2": 112, "mult": 58}
+S2_HEADING, S2_HEADING_SHORT = "비슷한 선수 3년 평균 상승", "유사 선수 3년 상승"
 
 
 class ProspectsView(ttk.Frame):
@@ -74,7 +77,7 @@ class ProspectsView(ttk.Frame):
         left.pack(side="left", fill="both", expand=True)
         columns = (
             ("rank", "순위", 38), ("name", "이름", 126, True), ("age", "나이", 36), ("club", "구단", 116, True),
-            ("min", "리그 출전", 70), ("value", "기준 시점 가치", 92), ("s2", "비슷한 선수 3년 평균 상승", 150),
+            ("min", "리그 출전", 70), ("value", "기준 시점 가치", 92), ("s2", S2_HEADING, 150),
             ("s3", "기대 가치 대비", 84), ("peak", "사후 3년 최고", 88), ("mult", "사후 배수", 64),
         )
         self.tree = make_tree(left, columns, height=TOP_N, left=("name", "club"), pad=(0, 0))
@@ -203,8 +206,10 @@ class ProspectsView(ttk.Frame):
     def show_hindsight(self, visible: bool):
         cols = self.all_columns if visible else tuple(c for c in self.all_columns if c not in ("peak", "mult"))
         self.tree.configure(displaycolumns=cols)
+        self.tree.heading("s2", text=S2_HEADING_SHORT if visible else S2_HEADING)
         for col in cols:
-            self.tree.column(col, width=self.base_widths[col])
+            width = HINDSIGHT_COMPACT.get(col) if visible else None
+            self.tree.column(col, width=round(width * self.scale) if width else self.base_widths[col])
 
     # --- 점수 ---------------------------------------------------------------------
     def run(self):
@@ -284,10 +289,13 @@ class ProspectsView(ttk.Frame):
             self.draw_bars(None)
             return
         self.d_name.configure(text=f"{row['rank']}. {row['name']}")
-        lines = [f"비슷한 과거 선수들은 3년 안에 평균 {logic.multiple_text(row['s2_multiple'])}까지 올랐습니다."]
+        lines = [f"{row.get('club_name') or '-'}, {row['age']}세",
+                 f"비슷한 과거 선수들은 3년 안에 평균 {logic.multiple_text(row['s2_multiple'])}까지 올랐습니다."]
         if row["expected_value_eur"] is not None:
             lines.append(f"비슷한 기록의 기대 가치 {logic.eur(row['expected_value_eur'])}, 기준 시점 가치 "
                          f"{logic.eur(row['value_eur'])} ({logic.gap_text(row['s3_gap'])}).")
+        elif row.get("value_eur") is None:
+            lines.append(logic.NO_VALUE_NOTE)
         h = row.get("hindsight")
         if h:
             lines.append(f"결과(사후): 3년 뒤 최고 {logic.eur(h['peak_eur'])}, {logic.multiple_text(h['multiple'])}.")

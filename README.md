@@ -14,12 +14,14 @@ DB 텀프로젝트. 선수들의 시즌별 성장 기록을 SQLite에 쌓는다.
 git clone https://github.com/wobeen/DB_TermProject.git
 cd DB_TermProject
 pip install -r requirements.txt                       # pytest, matplotlib (테스트·벤치용, CLI만 쓸 거면 생략 가능)
-python scripts/setup_db.py                            # 다운로드 → 적재 → 파생 계산 → 스냅샷 current·bt2018 (약 8~9분)
+python scripts/setup_db.py                            # 다운로드 → 적재 → 파생 계산 → 스냅샷 current·bt2018 → v2 기준점 27개 (DB 약 1.8GB)
 python -m scouting create-admin admin --password admin1234
 ```
 
 - `data/`는 git에 올라가지 않는다. 새로 받은 저장소에서는 반드시 `setup_db.py`를 먼저 실행한다.
-- `setup_db.py` 옵션: `--db PATH`, `--raw data/raw`, `--force`(기존 DB를 지우고 다시 만듦).
+- `setup_db.py` 옵션: `--db PATH`, `--raw data/raw`, `--force`(기존 DB를 지우고 다시 만듦), `--no-v2`(저평가 유망주 탭용 기준점을 만들지 않음).
+  - 기본 스냅샷까지 약 10분이고, v2 기준점(w/bt2013~2024, w2025, w2026, bt2026)이 시간을 더 쓴다. 기준점이 늦을수록 오래 걸려 최신 3개만 약 6분이 걸렸다.
+  - `--no-v2`로 만든 DB는 나중에 `python scripts/build_v2_snapshots.py`를 실행하면 된다(이미 있는 기준점은 건너뛴다).
   - 원천 zip(약 240MB)은 sha256을 확인하고 이미 있으면 다시 받지 않는다.
   - 적재 결과는 `data/load_report.json`에 남는다.
 - 디스크는 원천 약 0.5GB와 DB 약 0.85GB가 필요하다.
@@ -65,7 +67,7 @@ Tkinter 데스크톱 창이 뜬다. 로그인이 필요 없는 **읽기 전용**
    - **추천 이유**(오른쪽): 출전, 무대 수준, 기록, 시장가치, 상승세, 나이의 코호트 내 백분위 막대(S1, 설명용)와 가장 가까운 과거 선수 5명(기준 시점, 당시 나이·가치, 3년 뒤 배수). 이 과거 선수들의 3년 결과는 모두 기준 시점 전에 끝났다(누수 방지).
    - 행을 더블클릭하거나 `커리어 보기`를 누르면 커리어 화면이 열리고, `저평가 유망주로`로 돌아온다.
    - 코호트 하나를 계산하는 데 실제 DB에서 2~5초 걸린다(2026년 7월·공격수 약 4초). 한 번 계산한 기준 시점·포지션은 저장해 두었다가 바로 보여 준다.
-   - 최신 기준점(`bt2026`, `w2025`, `w2026`)은 `python scripts/build_v2_snapshots.py`로 만든다(이미 있으면 건너뛴다. 약 6분, DB +216 MB). 과거 기준점(2013~2024)은 `python bench/v2/build_snapshots.py`가 만든다. CLI용 `current` 스냅샷은 이 탭에 나오지 않는다.
+   - 기준점은 `setup_db.py`가 만든다(`scripts/build_v2_snapshots.py`, 이미 있으면 건너뛴다). 최신 기준점도 비슷한 과거 선수를 찾으려면 과거 기준점(2013~2024)이 있어야 한다. CLI용 `current` 스냅샷은 이 탭에 나오지 않는다.
 
 - 수록 범위: 유럽 1부 14개 리그, 국내컵, UEFA 대회, 주요 국가대항전. MLS·K리그 등 그 밖의 리그 경기 기록은 없다(이적 이력에는 나온다).
 - 하단 상태줄에 진행 중인 작업, 소요 시간, 오류가 나온다.
