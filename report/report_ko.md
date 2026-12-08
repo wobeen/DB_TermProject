@@ -25,7 +25,7 @@
 | 적재·파생 파이프라인 | 다운로드, 적재, 출전 구간 모델, 시즌 지표, 스냅샷 빌드 | `pipeline/`, `scripts/setup_db.py` |
 | 서비스 계층 | 모든 기능을 Python 함수로 제공한다. SQL은 여기에만 있다 | `scouting/services/` |
 | CLI | 한국어 메뉴. 스카우트 메뉴 8개 + 관리자 메뉴 5개 | `python -m scouting` |
-| GUI | 읽기 전용 커리어 탐색기와 저평가 유망주 탭 (Tkinter + matplotlib) | `python -m scouting.gui` |
+| GUI | 읽기 전용 탐색기. 탭 3개: 선수 검색(커리어 화면 포함), 저평가 유망주, 선수 비교 (Tkinter + matplotlib) | `python -m scouting.gui` |
 | 유망주 추천기 v2 | 3년 뒤 수준(level)과 성장(growth)을 따로 순위화한다 | `scouting/services/prospects.py`, `bench/v2/` |
 | 벤치마크 | 원천 재계산과 파생 경로의 속도 비교, EXPLAIN, cProfile, 갱신 비용 | `bench/` |
 
@@ -72,6 +72,7 @@
 | 참조 무결성 | 원천에 없는 구단 17,923개를 stub 구단으로 추가했다. 선수 정보가 없는 라인업 315,555행은 뺐다 |
 | 중복·이상값 | 라인업 (경기, 선수) 중복 12건은 선발 행만 남겼다. 키 140cm 미만 13건은 NULL로 바꿨다 |
 | 포지션 분포 | Attack 13,502 / Defender 15,961 / Goalkeeper 5,828 / Midfield 14,272 / Missing 586 |
+| 출전 기록 누락 | 원천 자체에 빠진 시즌이 있다. 예: Vinícius Júnior의 2020/21 시즌 출전 행이 0건이다(9장) |
 
 ## 3. 시스템 구성
 
@@ -119,7 +120,7 @@ DB는 원천, 파생, 서비스의 3계층으로 나눴다. 애플리케이션�
 | `scripts/` | `setup_db.py`, `build_v2_snapshots.py`, `capture_gui.py` |
 | `scouting/db.py` | 유일한 DB 연결 지점(`connect`, `transaction`) |
 | `scouting/services/` | `players`, `knn`, `recommend`, `prospects`, `backtest`, `notes`, `watchlist`, `users`, `admin` |
-| `scouting/cli/`, `scouting/gui/` | 한국어 CLI, Tkinter GUI |
+| `scouting/cli/`, `scouting/gui/` | 한국어 CLI, Tkinter GUI(탭: 선수 검색, 저평가 유망주, 선수 비교) |
 | `tests/` | `pipeline/`, `app/`, `gui/`, `v2/` |
 | `bench/` | 성능 실험(`run_all.py`), v2 검증기와 반복 기록(`bench/v2/`), 결과(`bench/results/`) |
 | `docs/` | 요구사항, 기획안, 구현 계약서(`CONTRACT.md`), 교차 리뷰 |
@@ -450,7 +451,7 @@ FW / minutes_share / SOME 비교: 84명
 
 ### 6.3 GUI 화면
 
-GUI(`python -m scouting.gui`)는 로그인 없는 읽기 전용 탐색기다. 상단 띠의 `선수 검색` | `저평가 유망주` 탭으로 화면을 바꾼다. 오른쪽 위에는 데이터 기준일(경기 2026-07-06, 시장가치 2026-06-12)이 항상 보인다. 아래 화면은 모두 실제 DB에서 찍었다(`scripts/capture_gui.py`).
+GUI(`python -m scouting.gui`)는 로그인 없는 읽기 전용 탐색기다. 상단 띠의 `선수 검색` | `저평가 유망주` | `선수 비교` 탭으로 화면을 바꾼다. 오른쪽 위에는 데이터 기준일(경기 2026-07-06, 시장가치 2026-06-12)이 항상 보인다. 아래 화면은 모두 실제 DB에서 찍었다(`scripts/capture_gui.py`).
 
 **선수 검색 화면.** 왼쪽에서 이름, 포메이션 자리, 국적, 거쳐 간 구단, 나이 범위를 고른다. 구단 조건이 있으면 그 구단의 재직 기간 열이 생긴다.
 
@@ -471,17 +472,28 @@ GUI(`python -m scouting.gui`)는 로그인 없는 읽기 전용 탐색기다. �
 
 **저평가 유망주 탭.** 유망주 추천기 v2(7장)의 최종 성장 점수로 21세 이하 선수 상위 20명을 보여 준다.
 
+![w=1.0 그림 4. 저평가 유망주 탭. 기준 시점 2026년 7월(2025/26 시즌 종료 후), 공격수 코호트 162명 중 상위 20명이다. 오른쪽 "추천 이유"는 코호트 안 백분위(S1, 설명용)와 가장 가까운 과거 선수 5명이다. 계산에 4.3초 걸렸다.](figures/gui_undervalued.png)
+
 - 표의 "비슷한 선수 3년 평균 상승"은 S2, "기대 가치 대비"는 S3에 해당한다(7.2절).
 - 기준 시점 가치는 오늘 가치가 아니라 그 시점의 가치다.
 - 오른쪽 과거 선수 5명은 3년 결과가 모두 기준 시점 전에 끝난 선수다(누수 방지).
 - 결과 창이 데이터 안에서 끝난 과거 기준점을 고르면 `사후 3년 최고`, `사후 배수` 열이 생긴다. 이 값은 순위를 매긴 뒤에 읽으므로 점수에 쓰이지 않는다. 최신 기준점에서는 숨긴다.
 - 계산은 작업 스레드에서 돌고, 그동안 화면은 멈추지 않는다.
 
-![w=1.0 그림 4. 저평가 유망주 탭. 기준 시점 2026년 7월(2025/26 시즌 종료 후), 공격수 코호트 162명 중 상위 20명이다. 오른쪽 "추천 이유"는 코호트 안 백분위(S1, 설명용)와 가장 가까운 과거 선수 5명이다. 계산에 4.3초 걸렸다.](figures/gui_undervalued.png)
+**선수 비교 탭.** 선수 2~4명을 나란히 놓고 시장가치, 리그 기록, 나이별 출전을 비교한다.
+
+![w=1.0 그림 5. 선수 비교 탭. Kylian Mbappé, Erling Haaland, Vinícius Júnior, Jude Bellingham 4명이다. 왼쪽은 나이 기준 시장가치(큰 점은 최고 가치), 오른쪽은 요약 표(노란 칸은 행의 최댓값), 아래는 나이별 리그 출전이다. Vinícius Júnior의 19세 칸이 빈 이유는 9장에 있다.](figures/gui_compare.png)
+
+- **고르기**: 탭 위 `선수 추가` 칸에 이름을 2글자 이상 치고 연관 목록에서 고른다. 검색 결과의 `비교에 추가` 단추(행 오른쪽 클릭 메뉴에도 있다)나 커리어 화면의 `비교에 추가`로도 더한다. 이미 있는 선수는 다시 넣지 않고, 5번째는 거절한다(최대 4명).
+- **시장가치 비교**: 선수마다 선 하나다. x축은 `나이 기준`(평가일 당시 나이, 기본)과 `연도 기준`으로 바꾼다. 큰 점은 각자의 최고 가치이고, 점에 커서를 올리면 선수·날짜·나이·금액이 뜬다.
+- **요약 표**: 포지션, 국적, 생년월일(기준일 만 나이), 현재 구단·가치, 최고 가치(그때 나이), 리그 시즌 수·출전·출전 시간·골·도움, 90분당 공격포인트, 21세 전 리그 출전 시간, 이적 횟수·최고 이적료. 행마다 가장 큰 값을 노랗게 칠한다(`logic.best_in_row`, 같으면 모두). 나이, 이적 횟수, 이적료처럼 크고 작음이 우열이 아닌 행은 칠하지 않는다. 종합 점수는 만들지 않는다.
+- **나이별 리그 출전**: 나이는 시즌 시작일(7월 1일)의 만 나이다. 칸은 `구단 · 리그 출전 시간 · 골+도움`이고, 기록이 없으면 빈칸이다. 누가 더 일찍 1부 리그에서 꾸준히 뛰었는지 보인다.
+- **새 SQL이 없다**: `compare.compare_players`는 기존 선수 서비스 `player_card`, `valuation_history`, `career_seasons(league_only=True)`, `transfer_history`를 선수마다 한 번씩 부르고, 요약과 나이별 행은 Python에서 만든다. 실제 DB에서 4명을 불러오는 데 15~22 ms가 걸린다. GUI가 이미 가진 데이터 기준일(`cutoff`)을 넘긴 값이고, 넘기지 않으면 약 172 ms다.
+- **화면에서 읽은 것**: 21세 전 리그 출전 시간은 Bellingham이 9,513분으로 가장 많다. 17~20세에 Dortmund와 Real Madrid에서 매 시즌 1,700분 넘게 뛰었다.
 
 ### 6.4 사용자 동작과 SQL
 
-두 화면은 서비스 함수만 부른다. 사용자 동작이 어떤 SQL로 이어지는지 정리했다.
+GUI와 CLI는 서비스 함수만 부른다. 사용자 동작이 어떤 SQL로 이어지는지 정리했다.
 
 | 화면 | 사용자 동작 | 서비스 함수 | SQL 핵심 절 |
 |---|---|---|---|
@@ -489,6 +501,7 @@ GUI(`python -m scouting.gui`)는 로그인 없는 읽기 전용 탐색기다. �
 | GUI | 커리어·이적 이력 열기 | `career_seasons`, `transfer_history` | `GROUP BY g.season, a.club_id, a.competition_id`, `WHERE t.player_id = ? ORDER BY t.transfer_date` |
 | GUI | 재직 기간 열 | `players.club_tenures` | `player_id IN (SELECT value FROM json_each(?))`, `MIN(date), MAX(date)` |
 | GUI | 저평가 유망주 탭 | `prospects.undervalued_prospects` | `FROM v_player_season_asof_all WHERE is_partial = :partial`, `v.date < :as_of`, S2 풀 `plus_years(as_of′, 3) <= as_of` |
+| GUI | 선수 비교 탭 | `compare.compare_players` → `player_card`, `valuation_history`, `career_seasons(league_only=True)`, `transfer_history` | 새 SQL 없음. 위 함수들의 `WHERE ... player_id = ?` 조회를 선수마다 반복 (player, club, player_valuation, appearance, game, game_lineup, transfer) |
 | CLI | 프로필 백분위 | `players.cohort_percentiles` | `v_player_season_asof` 코호트에서 `COUNT(*)`, `SUM(cm.value < ?)` |
 | CLI | 유사 선수 | `players.similar_players` | `ROW_NUMBER() OVER (PARTITION BY p.cand_id ORDER BY ...)` (`KNN_SQL`) |
 | CLI | 추천 실행 | `recommend.run_recommendation` | `with transaction(conn):` run + item + evidence |
@@ -743,6 +756,7 @@ cProfile 결과도 같은 결론이다. 시간 대부분이 SQL 실행 호출에
 | 파생 데이터 중복 | 116.5 MB와 갱신 비용. 비정규화 열의 일관성은 빌드 코드가 지킨다 | 바뀐 시즌만 증분 갱신한다 |
 | 일부 조회 서비스 함수는 호출자를 믿는다(교차 리뷰 지적) | 권한 검사는 `actor` 인자가 있는 함수에만 있다 | 모든 조회 함수에 권한 검사를 넣는다 |
 | 하이브리드 공식 테스트가 얇다(교차 리뷰 지적) | 공식 오류를 늦게 발견할 수 있다 | 테스트를 보강한다 |
+| 원천 데이터에 출전 기록이 빠진 시즌이 있다. Vinícius Júnior(player_id 371998)는 2020/21 시즌 출전 행이 0건이다. 그 시즌 Real Madrid의 ES1 출전 행은 419건으로, 2018·2019·2021·2022 시즌의 530~573건보다 적다 | 선수 비교의 나이별 표에서 그의 19세 줄이 비고, 리그 합계가 한 시즌 모자란다(리그 시즌 7) | 경기별 라인업 수를 원천과 대조하는 적재 검사를 추가한다 |
 
 ## 10. 실행 방법
 
@@ -766,6 +780,7 @@ python -m scouting --db PATH          # 다른 DB 파일
 python -m scouting.gui                # GUI (읽기 전용 커리어 탐색기)
 python scripts/build_v2_snapshots.py  # v2 기준점 (setup_db.py 가 이미 만든다. 없는 것만 만든다)
 python scripts/capture_gui.py         # 보고서용 GUI 스크린샷 (DB 복사본 사용)
+python scripts/capture_gui.py --compare-only   # 선수 비교 탭만 다시 찍는다
 ```
 
 ### 10.3 테스트와 벤치마크 재현
