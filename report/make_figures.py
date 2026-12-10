@@ -205,5 +205,128 @@ def gui():
     out.save(OUT / "gui.png", optimize=True)
 
 
+# ---------------------------------------------------------------- report diagrams (kit palette, Calibri)
+# Each diagram is drawn at its printed size (figure width = text width x the report's w=), so 7.5 pt here is
+# 7.5 pt on paper.
+TEXT_W_IN = 17.0 / 2.54
+BAND = {"core": "#EEF1EE", "derived": "#E1ECE5", "service": "#FBF3DA"}
+
+
+def _box(ax, x, y, w, h, text, fill="white", edge=None, color=None, size=7.5, bold=False, ha="center", lw=0.8):
+    ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.6", fc=fill,
+                                ec=edge or KIT["turf"], lw=lw))
+    tx = x + w / 2 if ha == "center" else x + 1.0
+    ax.text(tx, y + h / 2, text, ha=ha, va="center", fontsize=size, color=color or KIT["ink"],
+            fontweight="bold" if bold else "normal", linespacing=1.25)
+
+
+def _arrow(ax, x0, y0, x1, y1, label=None, color=None, dashed=False, lx=0.0, ly=0.0):
+    ax.annotate("", xy=(x1, y1), xytext=(x0, y0),
+                arrowprops=dict(arrowstyle="-|>", color=color or KIT["turf"], lw=1.0, mutation_scale=8,
+                                linestyle="--" if dashed else "-", shrinkA=0, shrinkB=0))
+    if label:
+        ax.text((x0 + x1) / 2 + lx, (y0 + y1) / 2 + ly, label, ha="center", va="center", fontsize=7,
+                color=KIT["muted"], style="italic")
+
+
+def _canvas(w_frac, h_in, xmax, ymax):
+    fig, ax = plt.subplots(figsize=(TEXT_W_IN * w_frac, h_in))
+    ax.set_xlim(0, xmax); ax.set_ylim(0, ymax); ax.axis("off")
+    fig.subplots_adjust(0, 0, 1, 1)
+    return fig, ax
+
+
+def arch():
+    """Architecture and data flow: three layer bands, raw CSV to front ends."""
+    with plt.rc_context(KIT_RC):
+        fig, ax = _canvas(1.0, 2.3, 100, 40)
+        bands = (("core", 27.5, 12, "CORE LAYER  ·  raw, normalized"),
+                 ("derived", 14.5, 12.5, "DERIVED LAYER  ·  aggregated once"),
+                 ("service", 0.5, 13.5, "SERVICE LAYER  ·  one place for all SQL"))
+        for key, y, h, title in bands:
+            ax.add_patch(FancyBboxPatch((0.3, y), 99.4, h, boxstyle="round,pad=0,rounding_size=0.8",
+                                        fc=BAND[key], ec="none"))
+            ax.text(1.2, y + h - 1.4, title, fontsize=7, color=KIT["turf"], fontweight="bold", va="top")
+        _box(ax, 2, 28.5, 20, 6.5, "Transfermarkt CSV\nCC0, 2026-07-06", fill="white", edge=KIT["muted"])
+        _box(ax, 33, 28.2, 64, 7.2, "9 core tables: player, game, appearance, game_event,\n"
+             "player_valuation, ...   ·   CHECK, FK and STRICT constraints", fill="white")
+        _arrow(ax, 22, 31.75, 33, 31.75, "load", ly=1.4)
+        _box(ax, 2, 15.3, 37, 7.2, "per season: player_season,\nplayer_season_metric (11 metrics)", fill="white")
+        _box(ax, 50, 15.3, 47, 7.2, "per snapshot (as_of): cohort_baseline, player_season_z,\n"
+             "world_class_label, player_season_partial (winter)", fill="white")
+        _arrow(ax, 33, 28.2, 20.5, 22.5, "derive", lx=5, ly=0.6)
+        _arrow(ax, 39, 18.9, 50, 18.9, "build_snapshot", ly=1.4)
+        _box(ax, 2, 2.0, 25, 8.0, "service tables: users, watchlists,\nnotes, recommendation runs",
+             fill="white", edge=KIT["muted"])
+        _box(ax, 33, 2.0, 25, 8.0, "Python service package\nreads only *_asof views and\nsnapshot-keyed tables",
+             fill=KIT["turf"], edge=KIT["turf"], color="white", bold=True)
+        _box(ax, 64, 6.4, 33, 4.6, "CLI (Korean): scout + admin menus", fill="white")
+        _box(ax, 64, 1.0, 33, 4.6, "GUI (read-only, no SQL): 3 tabs", fill="white")
+        _arrow(ax, 73, 15.3, 52, 10.0, "reads", lx=3)
+        _arrow(ax, 33, 6.0, 27, 6.0)
+        _arrow(ax, 58, 7.2, 64, 8.7); _arrow(ax, 58, 4.8, 64, 3.3)
+        fig.savefig(OUT / "arch.png", dpi=300); plt.close(fig)
+
+
+def leak():
+    """Leak-free evaluation on one time axis: visible seasons, the neighbour rule and the date split."""
+    with plt.rc_context(KIT_RC):
+        fig, ax = plt.subplots(figsize=(TEXT_W_IN, 2.05))
+        x0, x1, asof = 2013.6, 2026.4, 2021.0
+        ax.set_xlim(x0, x1); ax.set_ylim(-0.6, 5.3)
+        for s in ("top", "right", "left"):
+            ax.spines[s].set_visible(False)
+        ax.set_yticks([]); ax.set_xticks(range(2014, 2027)); ax.tick_params(axis="x", labelsize=7)
+        lab = dict(fontsize=7.5, va="center")
+        for a, b, name, fc, tc in ((2015, 2018, "train 2015-17", KIT["rule"], KIT["ink"]),
+                                   (2018, 2020, "validation 2018-19", "#A9C7B5", KIT["ink"]),
+                                   (2020, 2024, "test 2020-23", KIT["turf"], "white")):
+            ax.add_patch(plt.Rectangle((a, 4.3), b - a, 0.6, fc=fc, ec="white", lw=1))
+            ax.text((a + b) / 2, 4.6, name, ha="center", color=tc, fontweight="bold", **lab)
+        ax.text(2014.95, 4.6, "bases split by as_of", ha="right", color=KIT["muted"], **{**lab, "fontsize": 7})
+        for a in (2017.5, 2018.5, 2019.5):
+            ax.add_patch(plt.Rectangle((a, 3.1), 0.97, 0.55, fc=KIT["turf2"], ec="white"))
+        ax.add_patch(plt.Rectangle((2020.5, 3.1), asof - 2020.5, 0.55, fc="#A9C7B5", ec=KIT["turf2"],
+                                   hatch="////", lw=0.6))
+        ax.add_patch(plt.Rectangle((asof, 3.1), 0.5, 0.55, fc="white", ec=KIT["rule"], ls="--", lw=0.8))
+        ax.text(2017.45, 3.38, "completed seasons", ha="right", **lab)
+        ax.text(asof + 0.6, 3.38, "partial season: only games before as_of", ha="left", **lab)
+        ax.add_patch(plt.Rectangle((2017.5, 1.85), 3.0, 0.5, fc=KIT["turf"]))
+        ax.text(2017.42, 2.1, "past base", ha="right", **lab)
+        ax.text(2020.6, 2.1, "3-year window closed before as_of: neighbour allowed", ha="left",
+                color=KIT["turf"], fontweight="bold", **lab)
+        ax.add_patch(plt.Rectangle((2019.5, 0.6), 3.0, 0.5, fc="white", ec=KIT["muted"], hatch="xxxx", lw=0.6))
+        ax.text(2019.42, 0.85, "past base", ha="right", **lab)
+        ax.text(2022.6, 0.85, "window still open: excluded", ha="left", color=KIT["muted"], fontweight="bold", **lab)
+        ax.axvline(asof, color=KIT["yellow"], lw=2.2, zorder=0)
+        ax.text(asof, -0.35, "as_of", ha="center", va="center", fontsize=7.5, fontweight="bold", color=KIT["ink"],
+                bbox=dict(fc=KIT["yellow"], ec="none", pad=1.5))
+        fig.tight_layout(pad=0.3)
+        fig.savefig(OUT / "leak.png", dpi=300); plt.close(fig)
+
+
+def v2flow():
+    """v2 ranking pipeline: signals, the three scores, the two rankings."""
+    with plt.rc_context(KIT_RC):
+        fig, ax = _canvas(1.0, 1.75, 100, 30)
+        _box(ax, 0.5, 6.5, 21, 21.5, "Signals before as_of\n(cohort percentiles)\n\nplaying time · league level\n"
+             "output · value & trend\nage", fill=KIT["turf"], color="white")
+        rows = (("S1  explanatory score\nweighted sum of 6 signal groups", 21.5),
+                ("S2  trajectory neighbours\n3-year outcome of the 25 most similar past players", 14.0),
+                ("S3  undervaluation gap\nvalue of similar performers − own value", 6.5))
+        for text, y in rows:
+            _box(ax, 27, y, 45, 6.4, text, fill="white", ha="left")
+            _arrow(ax, 21.5, 17.25, 27, y + 3.2)
+        _box(ax, 78, 10.5, 21.5, 7.5, "GROWTH ranking\nrank average of S2 + S3", fill=KIT["turf"],
+             color="white", bold=True)
+        _box(ax, 78, 0.4, 21.5, 5.6, "LEVEL ranking\nmarket value (validation)", fill="white")
+        _box(ax, 78, 22.2, 21.5, 5.0, "reasons in the GUI", fill="white", edge=KIT["muted"], color=KIT["muted"])
+        _arrow(ax, 72, 17.2, 78, 15.2); _arrow(ax, 72, 9.7, 78, 13.0)
+        _arrow(ax, 72, 24.7, 78, 24.7, dashed=True, color=KIT["muted"])
+        ax.plot([11, 11], [6.5, 3.2], color=KIT["muted"], lw=1.0)
+        _arrow(ax, 11, 3.2, 78, 3.2, "market value", color=KIT["muted"], ly=1.2)
+        fig.savefig(OUT / "v2flow.png", dpi=300); plt.close(fig)
+
+
 if __name__ == "__main__":
-    OUT.mkdir(exist_ok=True); er(); perf(); gui(); er("ko"); perf_ko(); print("ok")
+    OUT.mkdir(exist_ok=True); er(); perf(); gui(); arch(); leak(); v2flow(); er("ko"); perf_ko(); print("ok")

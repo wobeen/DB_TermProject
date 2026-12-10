@@ -278,7 +278,7 @@ while i < len(lines):
     elif ln.startswith("> "):
         p = doc.add_paragraph(); pf = p.paragraph_format
         pf.left_indent = Cm(0.2); pf.right_indent = Cm(0.1); pf.space_before = Pt(1); pf.space_after = Pt(5)
-        pf.keep_with_next = True
+        pf.keep_with_next = False   # the heading stays with the callout; the callout may end a page
         p_border(p, left=(TURF, 24, 7))
         shade(p, PAPER)
         add_inline(p, ln[2:], 10.5, SANS, INK)
