@@ -212,7 +212,7 @@ Menu 8 with `minutes_share`, FW, snapshot `current` returned no row for ALL (no 
 
 ![w=1.0 Figure 2. Tkinter explorer (`python -m scouting.gui`) on the real database. Left: search; middle: career view; right: undervalued-prospects tab (FW cohort, 2026-07-01 base, top 20 of 162, with reasons).](figures/gui.png)
 
-The GUI is read-only, needs no login, holds no SQL, and only formats the functions above plus `data_cutoff`. `career_seasons` for player 91845 takes a median of 9 ms on the real database. Long jobs run on a worker thread (`scouting/gui/common.py:BackgroundJobs`) with its **own SQLite connection** from `scouting.db.connect`, since a sqlite3 connection must not cross threads; results return via a queue. The undervalued tab scores a cohort there (4.3 s in Figure 2); its hindsight columns (actual 3-year peak and multiple) appear only for past bases with a closed window and are read after ranking, so they never feed the score.
+The GUI is read-only, needs no login, holds no SQL, and only formats the functions above plus `data_cutoff`; a third tab compares 2-4 players by reusing them. `career_seasons` for player 91845 takes a median of 9 ms on the real database. Long jobs run on a worker thread (`scouting/gui/common.py:BackgroundJobs`) with its **own SQLite connection** from `scouting.db.connect`, since a sqlite3 connection must not cross threads; results return via a queue. The undervalued tab scores a cohort there (4.3 s in Figure 2); its hindsight columns (actual 3-year peak and multiple) appear only for past bases with a closed window and are read after ranking, so they never feed the score.
 
 ### 3.8 Disadvantages, stability and robustness
 

@@ -183,7 +183,7 @@ python bench/run_all.py --quick
 
 ## 보고서
 
-`report/report.pdf` (영어, A4 6페이지). 원문은 `report/report.md`다.
+`report/report.pdf` (영어, A4 6페이지, 강의 양식). 원문은 `report/report.md`다. 한국어 결과 보고서는 `report/report_ko.pdf`(원문 `report_ko.md`, `python report/build_ko.py`)다.
 
 ```bash
 pip install python-docx docx2pdf pymupdf matplotlib   # 보고서 빌드 전용
@@ -191,10 +191,20 @@ python report/make_figures.py                          # 그림 재생성(선택
 python report/build.py                                 # report.md → report.docx → report.pdf, PDF 페이지 수 출력
 ```
 
-- 이름·학번은 `report/report.md` 첫 부분(제목 아래 줄)에 넣고 다시 빌드한다.
+- 이름·학번은 `report/report.md` 제목 아래 줄과 `report/report_ko.md` 표지(이름·학번·제출일)에 넣고 다시 빌드한다.
 - 출력되는 `PDF pages:`가 6인지 확인한다.
 - PDF 변환에는 Microsoft Word가 필요하다. Word가 없으면 `--no-pdf`로 DOCX만 만든다.
 - 자세한 내용은 [report/README.md](report/README.md)에 있다.
+
+### 제출 파일 만들기
+
+```bash
+python scripts/make_submission.py --build --name 학번_이름   # 보고서 두 개를 다시 빌드하고 dist/ 에 제출 파일을 만든다
+```
+
+- 결과: `dist/학번_이름_submission.zip`(보고서 PDF 2개 + 커밋된 소스 + 제출안내.txt), `dist/report.pdf`, `dist/report_ko.pdf`.
+- DB와 강의 PPT는 넣지 않는다. 받는 사람은 `source/`에서 `python scripts/setup_db.py`로 DB를 다시 만든다.
+- 이름·학번 자리표시자가 남아 있거나, PDF가 원고보다 오래됐거나, 커밋 안 된 변경이 있으면 경고하고 멈춘다.
 
 ## 저장소 구조
 
