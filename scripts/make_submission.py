@@ -1,8 +1,10 @@
 """제출용 파일을 dist/ 에 만든다: 보고서 PDF 두 개와, 소스+보고서를 묶은 zip 하나.
 
 - 소스는 `git archive HEAD`(커밋된 파일만)로 넣는다. data/(DB, 원천)와 강의 PPT는 git에 없으므로 들어가지 않는다.
-- 보고서에 이름·학번 자리표시자(NAME, 00000000)가 남아 있거나, PDF가 원고보다 오래됐거나, 커밋 안 된 변경이 있으면
-  경고하고 실패한다. 확인하고도 만들려면 --force.
+  단 report/ 아래에서 고친 파일(이름·학번을 넣은 원고와 다시 빌드한 docx/pdf)은 작업 폴더의 것으로 바꿔 넣는다.
+  그래서 순서는 "이름·학번 입력 → --build 로 빌드·묶기" 한 번이면 되고, 커밋은 그 뒤에 해도 된다.
+- 보고서에 이름·학번 자리표시자(NAME, 00000000)가 남아 있거나, PDF가 원고보다 오래됐거나, report/ 밖에 커밋 안 된
+  변경이 있으면 경고하고 실패한다. 확인하고도 만들려면 --force.
 - --build: 먼저 python report/build.py, report/build_ko.py 로 PDF를 다시 만든다(Microsoft Word 필요).
 
 사용: python scripts/make_submission.py [--build] [--force] [--name 파일이름_앞부분]
@@ -42,7 +44,7 @@ GUIDE = """DB 텀프로젝트 제출물: 축구 유망주 스카우팅 DB (SQLit
 
 
 def git(*args: str) -> str:
-    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(["git", *args], cwd=ROOT, check=True, capture_output=True, text=True).stdout.rstrip("\n")
 
 
 def problems() -> list[str]:
@@ -56,10 +58,16 @@ def problems() -> list[str]:
             out.append(f"{pdf}: 없다")
         elif (ROOT / pdf).stat().st_mtime < (ROOT / md).stat().st_mtime:
             out.append(f"{pdf}: {md} 보다 오래됐다 (다시 빌드)")
-    dirty = [line for line in git("status", "--porcelain", "--untracked-files=no").splitlines() if line.strip()]
-    if dirty:
-        out.append(f"커밋 안 된 변경 {len(dirty)}개: zip 의 source/ 는 커밋된 HEAD 기준이다")
+    other = [p for p in dirty_paths() if not p.startswith("report/")]
+    if other:
+        out.append(f"report/ 밖에 커밋 안 된 변경 {len(other)}개 ({', '.join(other[:3])}): zip 의 source/ 는 HEAD 기준이다")
     return out
+
+
+def dirty_paths() -> list[str]:
+    """추적 중인 파일 중 작업 폴더에서 바뀐 경로 (git status --porcelain, 경로는 4번째 글자부터)."""
+    lines = git("status", "--porcelain", "--untracked-files=no").splitlines()
+    return [line[3:].strip().strip('"') for line in lines if line.strip()]
 
 
 def main(argv=None) -> int:
@@ -81,13 +89,23 @@ def main(argv=None) -> int:
 
     DIST.mkdir(exist_ok=True)
     commit = git("rev-parse", "--short", "HEAD")
+    overlay = [p for p in dirty_paths() if p.startswith("report/") and (ROOT / p).is_file()]
     archive = DIST / f"{args.name}_submission.zip"
+    raw = DIST / "_head.zip"
     archive.unlink(missing_ok=True)
-    git("archive", "--format=zip", f"--prefix={args.name}/source/", "-o", str(archive), "HEAD")
-    with zipfile.ZipFile(archive, "a", compression=zipfile.ZIP_DEFLATED) as zf:
+    git("archive", "--format=zip", f"--prefix={args.name}/source/", "-o", str(raw), "HEAD")
+    src = f"{args.name}/source/"
+    with zipfile.ZipFile(raw) as head, zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for info in head.infolist():
+            if info.filename[len(src):] not in overlay:
+                zf.writestr(info, head.read(info))
+        for path in overlay:                          # 이름·학번을 넣고 다시 빌드한 보고서 원고와 출력
+            zf.write(ROOT / path, src + path)
         for _, pdf, name in REPORTS:
             zf.write(ROOT / pdf, f"{args.name}/보고서/{name}")
-        zf.writestr(f"{args.name}/제출안내.txt", GUIDE.format(commit=commit, url=REPO_URL))
+        source_note = commit + (f" + 작업 폴더의 report/ 파일 {len(overlay)}개" if overlay else "")
+        zf.writestr(f"{args.name}/제출안내.txt", GUIDE.format(commit=source_note, url=REPO_URL))
+    raw.unlink()
     for _, pdf, name in REPORTS:
         (DIST / name).write_bytes((ROOT / pdf).read_bytes())
     with zipfile.ZipFile(archive) as zf:

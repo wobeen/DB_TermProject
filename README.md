@@ -202,9 +202,10 @@ python report/build.py                                 # report.md → report.do
 python scripts/make_submission.py --build --name 학번_이름   # 보고서 두 개를 다시 빌드하고 dist/ 에 제출 파일을 만든다
 ```
 
-- 결과: `dist/학번_이름_submission.zip`(보고서 PDF 2개 + 커밋된 소스 + 제출안내.txt), `dist/report.pdf`, `dist/report_ko.pdf`.
+- 순서: 이름·학번 입력 → 위 명령 한 번. `--build`가 보고서를 다시 빌드하고, 고친 `report/` 파일(원고, docx, pdf)은 작업 폴더의 것을 `source/report/`에 넣는다. 커밋은 그 뒤에 해도 된다.
+- 결과: `dist/학번_이름_submission.zip`(보고서 PDF 2개 + 소스 + 제출안내.txt), `dist/report.pdf`, `dist/report_ko.pdf`.
 - DB와 강의 PPT는 넣지 않는다. 받는 사람은 `source/`에서 `python scripts/setup_db.py`로 DB를 다시 만든다.
-- 이름·학번 자리표시자가 남아 있거나, PDF가 원고보다 오래됐거나, 커밋 안 된 변경이 있으면 경고하고 멈춘다.
+- 이름·학번 자리표시자가 남아 있거나, PDF가 원고보다 오래됐거나, `report/` 밖에 커밋 안 된 변경이 있으면 경고하고 멈춘다.
 
 ## 저장소 구조
 
