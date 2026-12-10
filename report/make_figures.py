@@ -1,5 +1,5 @@
 """Draws report/figures/er.png (ER diagram), perf.png (latency from bench/results/*.csv + v2 growth ranking from
-bench/v2/results/*.json) and gui.png (three GUI screenshots side by side). For the Korean report it also draws
+bench/v2/results/*.json) and gui.png (search and career on top, undervalued tab below). For the Korean report it also draws
 er_ko.png (Korean legend), latency_ko.png and growth_ko.png (the two perf panels, Korean labels, Malgun Gothic)."""
 import csv, json
 from pathlib import Path
@@ -114,8 +114,8 @@ def perf():
     a1.set_xticklabels(["Q1 season history", "Q2 cohort percentile", "Q3 k-NN (k=10)"], fontsize=6.5)
     a1.set_ylabel("median latency (ms, log)", fontsize=6.5); a1.tick_params(axis="y", labelsize=6)
     a1.legend(fontsize=6, ncol=3, loc="upper right"); a1.set_title("(a) Query latency", fontsize=7.5)
-    ms = [("v2\nS2+S3", final), ("cheapest\nfirst", base["mv_asc"]), ("random", base["random"]),
-          ("market value\ndesc", base["mv_desc"])]
+    ms = [("v2\n(growth)", final), ("cheapest\nfirst", base["mv_asc"]), ("random", base["random"]),
+          ("highest value\nfirst", base["mv_desc"])]
     for i, (key, lab, col) in enumerate((("growth_rho", "Spearman ρ", "#4c78a8"), ("growth_p10", "P@10", "#f58518"))):
         xs = [j + (i - 0.5) * 0.38 for j in range(len(ms))]
         vals = [m[1][key] for m in ms]
@@ -179,14 +179,15 @@ def perf_ko():
 
 
 def gui():
-    """Compose the Tkinter figure: search (left), career (middle), undervalued-prospects tab (right)."""
+    """Compose the Tkinter figure: search and career on top, undervalued-prospects tab centred below (each panel at
+    half the text width, so the screenshot text stays legible in print)."""
     from PIL import Image
-    shots = [Image.open(OUT / f).convert("RGB") for f in ("gui_search.png", "gui_career.png", "gui_undervalued.png")]
+    a, b, c = (Image.open(OUT / f).convert("RGB") for f in ("gui_search.png", "gui_career.png", "gui_undervalued.png"))
     gap = 40
-    out = Image.new("RGB", (sum(s.width for s in shots) + gap * (len(shots) - 1), max(s.height for s in shots)), "white")
-    x = 0
-    for s in shots:
-        out.paste(s, (x, 0)); x += s.width + gap
+    w = a.width + b.width + gap
+    out = Image.new("RGB", (w, max(a.height, b.height) + gap + c.height), "white")
+    out.paste(a, (0, 0)); out.paste(b, (a.width + gap, 0))
+    out.paste(c, ((w - c.width) // 2, max(a.height, b.height) + gap))
     out = out.resize((out.width // 2, out.height // 2), Image.LANCZOS)
     out.save(OUT / "gui.png", optimize=True)
 

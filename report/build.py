@@ -11,7 +11,7 @@ from docx.oxml.ns import qn
 from docx.oxml import OxmlElement
 
 HERE = Path(__file__).resolve().parent
-BODY_PT, CODE_PT, TAB_PT = 10.5, 7, 8.5   # tuned so the document is exactly 6 A4 pages
+BODY_PT, CODE_PT, TAB_PT = 11, 7, 8.5   # tuned so the document is exactly 6 A4 pages
 MARGIN_CM = 2.0
 FONT = "Times New Roman"; CODE_FONT = "Consolas"
 
@@ -31,8 +31,8 @@ def setfont(run, name=FONT, size=None, bold=None, italic=None):
     if italic is not None: run.italic = italic
 
 st = doc.styles["Normal"]; st.font.name = FONT; st.font.size = Pt(BODY_PT)
-st.paragraph_format.space_after = Pt(2); st.paragraph_format.space_before = Pt(0)
-st.paragraph_format.line_spacing = 1.0
+st.paragraph_format.space_after = Pt(4); st.paragraph_format.space_before = Pt(0)
+st.paragraph_format.line_spacing = 1.05
 
 TOK = re.compile(r"(\*\*.+?\*\*|\*.+?\*|`.+?`)")
 def add_inline(p, text, size=None):
