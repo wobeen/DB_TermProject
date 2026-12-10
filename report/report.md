@@ -103,6 +103,8 @@ The growth ranking averages the ranks of the last two scores. For level, validat
 
 **Winter snapshots.** A 1 January snapshot needs the current season so far. The completed-season row already contains later games, so a separate table, `player_season_partial`, counts only games before the date, and a view merges it with the completed seasons.
 
+Reproduce the v2 results with `python bench/v2/backtest.py run --config bench/v2/configs/final_mv.json --splits val,test` and `python bench/v2/backtest.py baselines --splits val,test` (the snapshots are built by `setup_db.py`).
+
 ### 3.4 DB connection, transactions and ALL/SOME
 
 **All code uses one connection helper, every multi-table write is one transaction, and every user value is a bound parameter.** `scouting/db.py` (excerpt; docstrings and the nested SAVEPOINT branch elided):
