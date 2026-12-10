@@ -1,8 +1,9 @@
 """Build report.docx (python-docx) and report.pdf (Word via docx2pdf) from report.md; print page count.
 Usage: python report/build.py [--no-pdf]
 
-Design system = the GUI's matchday-kit palette (scouting/gui/theme.py), so the report and the app read as one product:
-TURF primary, INK text, MUTED captions, RULE lines, PAPER fills, CARD_YELLOW as the single, sparing accent.
+Design system = the GUI's "SCOUT NOTE" tokens (scouting/gui/theme.py), so the report and the app read as one product:
+PRIMARY blue for headings, numbers and table headers, INK text, MUTED captions, RULE lines, PAPER (light grey) fills for
+code and zebra rows, FILL (the light blue of a selected row) for takeaway callouts and the best values in a table.
 Markdown subset: # title, Author: line, ## / ### headings, paragraphs, "- " bullets, "> " takeaway callouts,
 pipe tables, ``` code fences, ![w=<fraction> caption](path), and one "%glance n|label;n|label;..." headline strip.
 """
@@ -22,8 +23,8 @@ TEXT_W_CM = 21.0 - 2 * MARGIN_CM
 BODY_FONT, SANS, CODE_FONT = "Calibri", "Calibri", "Consolas"
 SHORT_TITLE = "Finding Undervalued Football Prospects"
 
-TURF, INK, MUTED, RULE, PAPER, CARD_YELLOW = "1F4D3A", "1C2B24", "58675F", "CBD5CE", "EEF1EE", "F2C230"
-YELLOW_TINT = "FCF0CB"     # CARD_YELLOW at 25% on white: marks the best values in a table
+# theme.py: PRIMARY, INK, MUTED, BORDER_STRONG, HOVER, PRIMARY_FILL
+PRIMARY, INK, MUTED, RULE, PAPER, FILL = "1A56DB", "0F172A", "64748B", "CBD5E1", "F1F5F9", "E8F0FE"
 WHITE = "FFFFFF"
 rgb = lambda h: RGBColor.from_string(h)
 
@@ -55,11 +56,11 @@ TOK = re.compile(r"(\*\*.+?\*\*|\*.+?\*|`.+?`)")
 
 
 def add_inline(p, text, size=None, font=BODY_FONT, color=None, label_style=False):
-    """Inline **bold**, *italic*, `code`. label_style: a leading **Label.** becomes a sans TURF run-in heading."""
+    """Inline **bold**, *italic*, `code`. label_style: a leading **Label.** becomes a sans PRIMARY run-in heading."""
     for k, part in enumerate(t for t in TOK.split(text) if t):
         if part.startswith("**"):
             if label_style and k == 0:
-                setfont(p.add_run(part[2:-2]), SANS, size, bold=True, color=TURF)
+                setfont(p.add_run(part[2:-2]), SANS, size, bold=True, color=PRIMARY)
             else:
                 setfont(p.add_run(part[2:-2]), font, size, bold=True, color=color)
         elif part.startswith("`"):
@@ -195,16 +196,16 @@ def header_footer():
 
 
 def glance(spec):
-    """Headline strip: one row of PAPER cells, big TURF number over a small MUTED label, a CARD_YELLOW top rule."""
+    """Headline strip: one row of PAPER cells, big PRIMARY number over a small MUTED label, a PRIMARY top rule."""
     items = [s.split("|", 1) for s in spec.split(";")]
     t = doc.add_table(rows=1, cols=len(items)); t.alignment = WD_TABLE_ALIGNMENT.CENTER; t.autofit = False
-    table_borders(t, top=(CARD_YELLOW, 18), insideV=(WHITE, 36))
+    table_borders(t, top=(PRIMARY, 18), insideV=(WHITE, 36))
     for c, (num, label) in enumerate(items):
         cell = t.cell(0, c); cell.width = Cm(TEXT_W_CM / len(items)); shade(cell, PAPER)
         cell.vertical_alignment = WD_CELL_VERTICAL_ALIGNMENT.TOP
         p = cell.paragraphs[0]; p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.space_before = Pt(4); p.paragraph_format.space_after = Pt(0); p.paragraph_format.line_spacing = 1.0
-        setfont(p.add_run(num.strip()), SANS, 17, bold=True, color=TURF)
+        setfont(p.add_run(num.strip()), SANS, 17, bold=True, color=PRIMARY)
         q = cell.add_paragraph(); q.alignment = WD_ALIGN_PARAGRAPH.CENTER
         q.paragraph_format.space_after = Pt(4); q.paragraph_format.line_spacing = 1.0
         setfont(q.add_run(label.strip()), SANS, 8, color=MUTED)
@@ -213,10 +214,10 @@ def glance(spec):
 
 
 def data_table(rows):
-    """TURF header with white bold sans text, PAPER zebra rows, horizontal RULE lines only, numbers right-aligned,
-    bold numeric cells (the best values) on a light CARD_YELLOW tint."""
+    """PRIMARY header with white bold sans text, PAPER zebra rows, horizontal RULE lines only, numbers right-aligned,
+    bold numeric cells (the best values) on the light-blue FILL."""
     t = doc.add_table(rows=len(rows), cols=len(rows[0])); t.alignment = WD_TABLE_ALIGNMENT.CENTER; t.autofit = False
-    table_borders(t, top=(TURF, 8), bottom=(TURF, 8), insideH=(RULE, 4))
+    table_borders(t, top=(PRIMARY, 8), bottom=(PRIMARY, 8), insideH=(RULE, 4))
     for c, w in enumerate(col_widths(rows, TEXT_W_CM / 2.54 * 72)):
         for cell in t.columns[c].cells: cell.width = Pt(w)
     keep_rows(t)
@@ -229,11 +230,11 @@ def data_table(rows):
             cp.paragraph_format.keep_with_next = len(rows) <= 8 and ri < len(rows) - 1   # short tables stay whole
             if numeric_col[ci]: cp.alignment = WD_ALIGN_PARAGRAPH.RIGHT
             if ri == 0:
-                shade(cell, TURF)
+                shade(cell, PRIMARY)
                 setfont(cp.add_run(txt.replace("**", "")), SANS, TAB_PT, bold=True, color=WHITE)
                 continue
             add_inline(cp, txt, TAB_PT, SANS, INK)
-            if numeric_col[ci] and "**" in txt: shade(cell, YELLOW_TINT)
+            if numeric_col[ci] and "**" in txt: shade(cell, FILL)
             elif ri % 2 == 0: shade(cell, PAPER)
     sp = doc.add_paragraph(); sp.paragraph_format.space_after = Pt(0); sp.paragraph_format.line_spacing = Pt(4)
 
@@ -250,24 +251,24 @@ while i < len(lines):
         pf.space_before = Pt(1); pf.space_after = Pt(4); pf.line_spacing = 1.0
         pf.keep_together = True   # never split a code excerpt
         pf.left_indent = Cm(0.15)
-        p_border(p, left=(TURF, 12, 6))
+        p_border(p, left=(RULE, 12, 6))
         shade(p, PAPER)
         for k, b in enumerate(buf):
             setfont(p.add_run(b + ("\n" if k < len(buf) - 1 else "")), CODE_FONT, CODE_PT, color=INK)
         i = j + 1; continue
     if ln.startswith("# "):
         p = doc.add_paragraph(); p.paragraph_format.space_after = Pt(3); p.paragraph_format.line_spacing = 1.0
-        setfont(p.add_run(ln[2:]), SANS, 19, bold=True, color=TURF)
+        setfont(p.add_run(ln[2:]), SANS, 19, bold=True, color=PRIMARY)
         q = doc.add_paragraph(); q.paragraph_format.space_after = Pt(0)
         setfont(q.add_run("Database Term Project  ·  SQLite + Python  ·  Transfermarkt data"), SANS, 9.5, color=MUTED)
     elif ln.startswith("Author:"):   # the author line keeps its text verbatim; the title rule sits under it
         q = doc.add_paragraph(); q.paragraph_format.space_after = Pt(8)
         setfont(q.add_run(ln), SANS, 9.5, color=MUTED)
-        p_border(q, bottom=(TURF, 12, 5))
+        p_border(q, bottom=(PRIMARY, 12, 5))
     elif ln.startswith("%glance "):
         glance(ln[len("%glance "):])
     elif ln.startswith("## "):
-        p = doc.add_paragraph(); setfont(p.add_run(ln[3:]), SANS, 14, bold=True, color=TURF)
+        p = doc.add_paragraph(); setfont(p.add_run(ln[3:]), SANS, 14, bold=True, color=PRIMARY)
         pf = p.paragraph_format; pf.space_before = Pt(7); pf.space_after = Pt(4); pf.keep_with_next = True
         pf.line_spacing = 1.0
         p_border(p, bottom=(RULE, 6, 1))
@@ -279,8 +280,8 @@ while i < len(lines):
         p = doc.add_paragraph(); pf = p.paragraph_format
         pf.left_indent = Cm(0.2); pf.right_indent = Cm(0.1); pf.space_before = Pt(1); pf.space_after = Pt(5)
         pf.keep_with_next = False   # the heading stays with the callout; the callout may end a page
-        p_border(p, left=(TURF, 24, 7))
-        shade(p, PAPER)
+        p_border(p, left=(PRIMARY, 24, 7))
+        shade(p, FILL)
         add_inline(p, ln[2:], 10.5, SANS, INK)
     elif ln.startswith("!["):
         m = re.match(r"!\[w=([\d.]+) (.*)\]\((.*)\)", ln)
@@ -291,7 +292,7 @@ while i < len(lines):
         c = doc.add_paragraph(); c.alignment = WD_ALIGN_PARAGRAPH.CENTER; c.paragraph_format.space_after = Pt(5)
         c.paragraph_format.line_spacing = 1.0
         mm = re.match(r"(Figure \d+\.)\s*(.*)", cap)
-        setfont(c.add_run(mm[1] + " "), SANS, CAP_PT, bold=True, color=TURF)
+        setfont(c.add_run(mm[1] + " "), SANS, CAP_PT, bold=True, color=PRIMARY)
         add_inline(c, mm[2], CAP_PT, SANS, MUTED)
     elif ln.startswith("|"):
         rows = []

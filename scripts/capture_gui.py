@@ -36,6 +36,9 @@ from scouting.gui.app import ScoutingApp
 from scouting.services import players
 
 OUT = ROOT / "data" / "tasks"
+FIGURES = ROOT / "report" / "figures"
+REPORT_VIEWS = ("search", "career", "undervalued", "compare")   # --report: 보고서·README 그림 gui_<이름>.png
+to_report = False
 LOGICAL = (1600, 1000)
 CAPTURE_SCALE = 1.5
 VIEWS = ("search", "career", "undervalued", "compare", "favourites")
@@ -72,6 +75,9 @@ def capture(root, name):
     path = OUT / f"redesign_{name}.png"
     image.save(path)
     print(f"{path}: {image.size[0]}x{image.size[1]}")
+    if to_report and name in REPORT_VIEWS:
+        image.save(FIGURES / f"gui_{name}.png")
+        print(f"  -> {FIGURES / f'gui_{name}.png'}")
 
 
 def find(conn, name) -> dict:
@@ -84,7 +90,11 @@ def main(argv=None):
     parser = argparse.ArgumentParser()
     parser.add_argument("--copy", help="이미 만들어 둔 DB 사본 (없으면 임시 폴더에 새로 복사)")
     parser.add_argument("--only", default=",".join(VIEWS))
+    parser.add_argument("--report", action="store_true",
+                        help="검색·커리어·저평가·비교 화면을 report/figures/gui_<이름>.png 에도 저장한다")
     args = parser.parse_args(argv)
+    global to_report
+    to_report = args.report
     only = set(args.only.split(","))
     with tempfile.TemporaryDirectory(prefix="scouting-gui-") as temp:
         if args.copy:

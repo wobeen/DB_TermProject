@@ -95,11 +95,12 @@ def er(lang="en"):
     plt.close(fig)
 
 
-# The report's design system = the GUI's matchday-kit palette (scouting/gui/theme.py).
-KIT = {"turf": "#1F4D3A", "turf2": "#2F7A57", "ink": "#1C2B24", "muted": "#58675F", "rule": "#CBD5CE",
-       "yellow": "#F2C230", "youth": "#A9C7B5"}
+# The report's design system = the GUI's "SCOUT NOTE" tokens (scouting/gui/theme.py): PRIMARY, PRIMARY_HOVER,
+# SECONDARY, INK, MUTED, BORDER_STRONG.
+KIT = {"primary": "#1A56DB", "primary2": "#1747B8", "secondary": "#9EC5FE", "ink": "#0F172A", "muted": "#64748B",
+       "rule": "#CBD5E1"}
 KIT_RC = {"font.family": "Calibri", "text.color": KIT["ink"], "axes.labelcolor": KIT["ink"],
-          "axes.titlecolor": KIT["turf"], "axes.edgecolor": KIT["muted"], "xtick.color": KIT["muted"],
+          "axes.titlecolor": KIT["primary"], "axes.edgecolor": KIT["muted"], "xtick.color": KIT["muted"],
           "ytick.color": KIT["muted"], "legend.frameon": False, "axes.titleweight": "bold"}
 
 
@@ -116,7 +117,7 @@ def _perf_draw():
             json.load(open(v2 / "baselines_val_test_rerun.json", encoding="utf-8"))["test"].items()}
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.4, 2.35), gridspec_kw={"width_ratios": [1.15, 1]})
     qs = ["Q1", "Q2", "Q3"]; cfg = ["B1", "B2", "P"]
-    colr = {"B1": KIT["rule"], "B2": KIT["youth"], "P": KIT["turf"]}
+    colr = {"B1": KIT["rule"], "B2": KIT["secondary"], "P": KIT["primary"]}
     for i, c in enumerate(cfg):
         vals = [float(next(r for r in summ if r["query"] == q and r["config"] == c)["median_ms"]) for q in qs]
         xs = [j + (i - 1) * 0.27 for j in range(3)]
@@ -129,7 +130,7 @@ def _perf_draw():
     a1.legend(fontsize=6, ncol=3, loc="upper right"); a1.set_title("(a) Query latency", fontsize=7.5)
     ms = [("v2\n(growth)", final), ("cheapest\nfirst", base["mv_asc"]), ("random", base["random"]),
           ("highest value\nfirst", base["mv_desc"])]
-    for i, (key, lab, col) in enumerate((("growth_rho", "Spearman ρ", KIT["turf"]), ("growth_p10", "P@10", KIT["yellow"]))):
+    for i, (key, lab, col) in enumerate((("growth_rho", "Spearman ρ", KIT["primary"]), ("growth_p10", "P@10", KIT["secondary"]))):
         xs = [j + (i - 0.5) * 0.38 for j in range(len(ms))]
         vals = [m[1][key] for m in ms]
         a2.bar(xs, vals, 0.36, color=col, label=lab)
@@ -209,12 +210,12 @@ def gui():
 # Each diagram is drawn at its printed size (figure width = text width x the report's w=), so 7.5 pt here is
 # 7.5 pt on paper.
 TEXT_W_IN = 17.0 / 2.54
-BAND = {"core": "#EEF1EE", "derived": "#E1ECE5", "service": "#FBF3DA"}
+BAND = {"core": "#F1F5F9", "derived": "#E8F0FE", "service": "#F8FAFC"}   # theme HOVER, PRIMARY_FILL, ZEBRA
 
 
 def _box(ax, x, y, w, h, text, fill="white", edge=None, color=None, size=7.5, bold=False, ha="center", lw=0.8):
     ax.add_patch(FancyBboxPatch((x, y), w, h, boxstyle="round,pad=0,rounding_size=0.6", fc=fill,
-                                ec=edge or KIT["turf"], lw=lw))
+                                ec=edge or KIT["primary"], lw=lw))
     tx = x + w / 2 if ha == "center" else x + 1.0
     ax.text(tx, y + h / 2, text, ha=ha, va="center", fontsize=size, color=color or KIT["ink"],
             fontweight="bold" if bold else "normal", linespacing=1.25)
@@ -222,7 +223,7 @@ def _box(ax, x, y, w, h, text, fill="white", edge=None, color=None, size=7.5, bo
 
 def _arrow(ax, x0, y0, x1, y1, label=None, color=None, dashed=False, lx=0.0, ly=0.0):
     ax.annotate("", xy=(x1, y1), xytext=(x0, y0),
-                arrowprops=dict(arrowstyle="-|>", color=color or KIT["turf"], lw=1.0, mutation_scale=8,
+                arrowprops=dict(arrowstyle="-|>", color=color or KIT["primary"], lw=1.0, mutation_scale=8,
                                 linestyle="--" if dashed else "-", shrinkA=0, shrinkB=0))
     if label:
         ax.text((x0 + x1) / 2 + lx, (y0 + y1) / 2 + ly, label, ha="center", va="center", fontsize=7,
@@ -242,12 +243,12 @@ def arch():
         fig, ax = _canvas(1.0, 2.3, 100, 40)
         bands = (("core", 27.5, 12, "CORE LAYER  ·  raw, normalized"),
                  ("derived", 14.5, 12.5, "DERIVED LAYER  ·  aggregated once"),
-                 ("service", 0.5, 13.5, "SERVICE LAYER  ·  one place for all SQL"))
+                 ("service", 0.5, 13.5, "SERVICE LAYER  ·  one place for application SQL"))
         for key, y, h, title in bands:
             ax.add_patch(FancyBboxPatch((0.3, y), 99.4, h, boxstyle="round,pad=0,rounding_size=0.8",
-                                        fc=BAND[key], ec="none"))
-            ax.text(1.2, y + h - 1.4, title, fontsize=7, color=KIT["turf"], fontweight="bold", va="top")
-        _box(ax, 2, 28.5, 20, 6.5, "Transfermarkt CSV\nCC0, 2026-07-06", fill="white", edge=KIT["muted"])
+                                        fc=BAND[key], ec="#E2E8F0", lw=0.6))   # theme BORDER
+            ax.text(1.2, y + h - 1.4, title, fontsize=7, color=KIT["primary"], fontweight="bold", va="top")
+        _box(ax, 2, 28.5, 20, 6.5, "transfermarkt-datasets\nCSV, CC0, 2026-07-06", fill="white", edge=KIT["muted"])
         _box(ax, 33, 28.2, 64, 7.2, "9 core tables: player, game, appearance, game_event,\n"
              "player_valuation, ...   ·   CHECK, FK and STRICT constraints", fill="white")
         _arrow(ax, 22, 31.75, 33, 31.75, "load", ly=1.4)
@@ -258,10 +259,10 @@ def arch():
         _arrow(ax, 39, 18.9, 50, 18.9, "build_snapshot", ly=1.4)
         _box(ax, 2, 2.0, 25, 8.0, "service tables: users, watchlists,\nnotes, recommendation runs",
              fill="white", edge=KIT["muted"])
-        _box(ax, 33, 2.0, 25, 8.0, "Python service package\nreads only *_asof views and\nsnapshot-keyed tables",
-             fill=KIT["turf"], edge=KIT["turf"], color="white", bold=True)
+        _box(ax, 33, 2.0, 25, 8.0, "Python service package\nall application SQL; snapshot\nqueries via *_asof views",
+             fill=KIT["primary"], edge=KIT["primary"], color="white", bold=True)
         _box(ax, 64, 6.4, 33, 4.6, "CLI (Korean): scout + admin menus", fill="white")
-        _box(ax, 64, 1.0, 33, 4.6, "GUI (read-only, no SQL): 3 tabs", fill="white")
+        _box(ax, 64, 1.0, 33, 4.6, "GUI (read-only, no SQL): 4 sidebar pages", fill="white")
         _arrow(ax, 73, 15.3, 52, 10.0, "reads", lx=3)
         _arrow(ax, 33, 6.0, 27, 6.0)
         _arrow(ax, 58, 7.2, 64, 8.7); _arrow(ax, 58, 4.8, 64, 3.3)
@@ -271,7 +272,7 @@ def arch():
 def leak():
     """Leak-free evaluation on one time axis: visible seasons, the neighbour rule and the date split."""
     with plt.rc_context(KIT_RC):
-        fig, ax = plt.subplots(figsize=(TEXT_W_IN, 2.05))
+        fig, ax = plt.subplots(figsize=(TEXT_W_IN, 1.8))
         x0, x1, asof = 2013.6, 2026.4, 2021.0
         ax.set_xlim(x0, x1); ax.set_ylim(-0.6, 5.3)
         for s in ("top", "right", "left"):
@@ -279,28 +280,28 @@ def leak():
         ax.set_yticks([]); ax.set_xticks(range(2014, 2027)); ax.tick_params(axis="x", labelsize=7)
         lab = dict(fontsize=7.5, va="center")
         for a, b, name, fc, tc in ((2015, 2018, "train 2015-17", KIT["rule"], KIT["ink"]),
-                                   (2018, 2020, "validation 2018-19", "#A9C7B5", KIT["ink"]),
-                                   (2020, 2024, "test 2020-23", KIT["turf"], "white")):
+                                   (2018, 2020, "validation 2018-19", KIT["secondary"], KIT["ink"]),
+                                   (2020, 2024, "test 2020-23", KIT["primary"], "white")):
             ax.add_patch(plt.Rectangle((a, 4.3), b - a, 0.6, fc=fc, ec="white", lw=1))
             ax.text((a + b) / 2, 4.6, name, ha="center", color=tc, fontweight="bold", **lab)
         ax.text(2014.95, 4.6, "bases split by as_of", ha="right", color=KIT["muted"], **{**lab, "fontsize": 7})
         for a in (2017.5, 2018.5, 2019.5):
-            ax.add_patch(plt.Rectangle((a, 3.1), 0.97, 0.55, fc=KIT["turf2"], ec="white"))
-        ax.add_patch(plt.Rectangle((2020.5, 3.1), asof - 2020.5, 0.55, fc="#A9C7B5", ec=KIT["turf2"],
+            ax.add_patch(plt.Rectangle((a, 3.1), 0.97, 0.55, fc=KIT["primary2"], ec="white"))
+        ax.add_patch(plt.Rectangle((2020.5, 3.1), asof - 2020.5, 0.55, fc=KIT["secondary"], ec=KIT["primary2"],
                                    hatch="////", lw=0.6))
         ax.add_patch(plt.Rectangle((asof, 3.1), 0.5, 0.55, fc="white", ec=KIT["rule"], ls="--", lw=0.8))
         ax.text(2017.45, 3.38, "completed seasons", ha="right", **lab)
         ax.text(asof + 0.6, 3.38, "partial season: only games before as_of", ha="left", **lab)
-        ax.add_patch(plt.Rectangle((2017.5, 1.85), 3.0, 0.5, fc=KIT["turf"]))
+        ax.add_patch(plt.Rectangle((2017.5, 1.85), 3.0, 0.5, fc=KIT["primary"]))
         ax.text(2017.42, 2.1, "past base", ha="right", **lab)
         ax.text(2020.6, 2.1, "3-year window closed before as_of: neighbour allowed", ha="left",
-                color=KIT["turf"], fontweight="bold", **lab)
+                color=KIT["primary"], fontweight="bold", **lab)
         ax.add_patch(plt.Rectangle((2019.5, 0.6), 3.0, 0.5, fc="white", ec=KIT["muted"], hatch="xxxx", lw=0.6))
         ax.text(2019.42, 0.85, "past base", ha="right", **lab)
         ax.text(2022.6, 0.85, "window still open: excluded", ha="left", color=KIT["muted"], fontweight="bold", **lab)
-        ax.axvline(asof, color=KIT["yellow"], lw=2.2, zorder=0)
-        ax.text(asof, -0.35, "as_of", ha="center", va="center", fontsize=7.5, fontweight="bold", color=KIT["ink"],
-                bbox=dict(fc=KIT["yellow"], ec="none", pad=1.5))
+        ax.axvline(asof, color=KIT["ink"], lw=1.6, zorder=0)
+        ax.text(asof, -0.35, "as_of", ha="center", va="center", fontsize=7.5, fontweight="bold", color="white",
+                bbox=dict(fc=KIT["ink"], ec="none", pad=1.5))
         fig.tight_layout(pad=0.3)
         fig.savefig(OUT / "leak.png", dpi=300); plt.close(fig)
 
@@ -310,14 +311,14 @@ def v2flow():
     with plt.rc_context(KIT_RC):
         fig, ax = _canvas(1.0, 1.75, 100, 30)
         _box(ax, 0.5, 6.5, 21, 21.5, "Signals before as_of\n(cohort percentiles)\n\nplaying time · league level\n"
-             "output · value & trend\nage", fill=KIT["turf"], color="white")
+             "output · value & trend\nage", fill=KIT["primary"], color="white")
         rows = (("S1  explanatory score\nweighted sum of 6 signal groups", 21.5),
                 ("S2  trajectory neighbours\n3-year outcome of the 25 most similar past players", 14.0),
                 ("S3  undervaluation gap\nvalue of similar performers − own value", 6.5))
         for text, y in rows:
             _box(ax, 27, y, 45, 6.4, text, fill="white", ha="left")
             _arrow(ax, 21.5, 17.25, 27, y + 3.2)
-        _box(ax, 78, 10.5, 21.5, 7.5, "GROWTH ranking\nrank average of S2 + S3", fill=KIT["turf"],
+        _box(ax, 78, 10.5, 21.5, 7.5, "GROWTH ranking\nrank average of S2 + S3", fill=KIT["primary"],
              color="white", bold=True)
         _box(ax, 78, 0.4, 21.5, 5.6, "LEVEL ranking\nmarket value (validation)", fill="white")
         _box(ax, 78, 22.2, 21.5, 5.0, "reasons in the GUI", fill="white", edge=KIT["muted"], color=KIT["muted"])

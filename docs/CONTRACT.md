@@ -151,7 +151,7 @@
   - `k ≤ top_n`이어야 한다. 백테스트 run은 `top_n = 50`.
 
 ### 4.5 유망주 추천기 v2 (`scouting/services/prospects.py`, `bench/v2/`)
-읽기 전용 점수 함수다. GUI '저평가 유망주' 탭(`scouting/gui/views/prospects.py`)이 `undervalued_prospects`로 쓴다. CLI에는 연결하지 않았다. 스키마 변경은 없다(`prospect_feature` 테이블은 필요 없었다. 스냅샷 하나의 신호 추출이 약 0.1초다).
+읽기 전용 점수 함수다. GUI '유망주 탐색' 화면(`scouting/gui/views/prospects.py`)이 `undervalued_prospects`로 쓴다. CLI에는 연결하지 않았다. 스키마 변경은 없다(`prospect_feature` 테이블은 필요 없었다. 스냅샷 하나의 신호 추출이 약 0.1초다).
 - **기준점(코호트)**: 스냅샷 × 포지션군. 시즌 시작 나이 21세 이하.
   - 여름(as_of 7/1): 마지막 완료 시즌, 리그 900분 이상.
   - 겨울(as_of 1/1): 진행 중 시즌의 `player_season_partial`, 리그 450분 이상.
@@ -275,7 +275,7 @@ transfer_history(conn, player_id, *, cutoff=None) -> list[dict]   # cutoff 이�
 career_seasons(conn, player_id, *, league_only=False) -> list[dict]   # 시즌 x 구단 x 대회
 first_appearance_date(conn, player_id) -> str | None
 latest_snapshot_season(conn, snapshot_id, player_id) -> int | None
-# --- GUI '선수 비교' 탭 (services/compare.py). 새 SQL 없음: 위 player_card / valuation_history /
+# --- GUI '선수 비교' 화면 (services/compare.py). 새 SQL 없음: 위 player_card / valuation_history /
 #     career_seasons(league_only=True) / transfer_history 를 선수마다 한 번씩 부른다 ---
 compare_players(conn, player_ids, *, cutoff=None) -> list[dict]
 # 입력 순서 그대로, 없는 player_id 는 예외 없이 건너뛴다(호출자는 player_id 로 맞춘다). cutoff=None 이면 data_cutoff()['game'].
