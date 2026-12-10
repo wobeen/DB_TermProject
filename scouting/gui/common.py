@@ -18,10 +18,10 @@ def clear_tree(tree: ttk.Treeview) -> None:
     tree.delete(*tree.get_children())
 
 
-def make_tree(parent, columns, *, height=12, horizontal=False, left=(), tree_column=None,
+def make_tree(parent, columns, *, height=12, horizontal=False, left=(), center=(), tree_column=None,
               style=None, pad=(8, 6)) -> ttk.Treeview:
-    """tree_column=(label, width) 를 주면 #0 열을 계층 표시용으로 쓴다."""
-    frame = ttk.Frame(parent)
+    """tree_column=(label, width) 를 주면 #0 열을 계층 표시(또는 아바타 그림)용으로 쓴다. 표는 카드(흰 바탕) 안에 둔다."""
+    frame = ttk.Frame(parent, style="Surface.TFrame")
     frame.pack(fill="both", expand=True, padx=pad[0], pady=pad[1])
     keys = [column[0] for column in columns]
     options = {"style": style} if style else {}
@@ -35,7 +35,7 @@ def make_tree(parent, columns, *, height=12, horizontal=False, left=(), tree_col
         tree.heading("#0", text=tree_column[0], anchor="w")
         tree.column("#0", width=round(tree_column[1] * width_scale), anchor="w", stretch=False)
     text_columns = set(left)
-    centered_columns = set()
+    centered_columns = set(center)
     for key, label, width, *stretch in columns:
         anchor = "w" if key in text_columns else ("center" if key in centered_columns else "e")
         tree.heading(key, text=label, anchor=anchor)

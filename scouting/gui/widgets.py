@@ -23,8 +23,11 @@ class Autocomplete:
     - 팝업은 테두리 없는 Toplevel + Listbox(최대 8줄). 포커스를 잃거나 창이 움직이거나 크기가 바뀌면 닫힌다.
     """
 
-    def __init__(self, entry, app, *, render, on_accept, job=None, local=None, min_chars=2, rows=MAX_ROWS):
+    def __init__(self, entry, app, *, render, on_accept, job=None, local=None, min_chars=2, rows=MAX_ROWS,
+                 anchor=None):
+        """anchor: 팝업을 맞춰 붙일 위젯 (둥근 입력 칸처럼 Entry 를 감싼 틀). 없으면 Entry."""
         self.entry, self.app = entry, app
+        self.anchor = anchor or entry
         self.render, self.on_accept = render, on_accept
         self.job, self.local = job, local
         self.min_chars, self.rows = min_chars, rows
@@ -97,15 +100,15 @@ class Autocomplete:
             self.popup = tk.Toplevel(self.entry)
             self.popup.withdraw()
             self.popup.overrideredirect(True)
-            self.popup.configure(background=theme.RULE)
+            self.popup.configure(background=theme.BORDER_STRONG)
             try:
                 self.popup.attributes("-topmost", True)
             except tk.TclError:
                 pass
             font = self.app.fonts.spec("body")
             self.listbox = tk.Listbox(
-                self.popup, font=font, background=theme.PITCH_LINE, foreground=theme.INK,
-                selectbackground=theme.CARD_YELLOW, selectforeground=theme.INK, activestyle="none",
+                self.popup, font=font, background=theme.CARD, foreground=theme.INK,
+                selectbackground=theme.PRIMARY_FILL, selectforeground=theme.INK, activestyle="none",
                 borderwidth=0, highlightthickness=0, exportselection=False, takefocus=0)
             self.listbox.pack(fill="both", expand=True, padx=1, pady=1)
             self.listbox.bind("<Button-1>", self.on_click)
@@ -119,10 +122,10 @@ class Autocomplete:
             widest = max(widest, font.measure(row))
         self.listbox.configure(height=len(items))
         scale = self.app.dpi / 96.0
-        width = max(self.entry.winfo_width(), min(widest + round(28 * scale), round(620 * scale)))
+        width = max(self.anchor.winfo_width(), min(widest + round(28 * scale), round(620 * scale)))
         self.popup.update_idletasks()
         height = self.listbox.winfo_reqheight() + 2
-        x, y = self.entry.winfo_rootx(), self.entry.winfo_rooty() + self.entry.winfo_height() + 1
+        x, y = self.anchor.winfo_rootx(), self.anchor.winfo_rooty() + self.anchor.winfo_height() + round(2 * scale)
         self.popup.geometry(f"{width}x{height}+{x}+{y}")
         self.popup.deiconify()
         self.popup.lift()
@@ -225,21 +228,21 @@ class PitchPicker(ttk.Frame):
     공격이 위쪽, GK 가 아래쪽. 같은 코드의 점(예: CB 둘)은 하나의 선택으로 묶인다.
     """
 
-    def __init__(self, parent, app, on_change=None):
-        super().__init__(parent, style="Rail.TFrame")
+    def __init__(self, parent, app, on_change=None, *, width: float = 250):
+        super().__init__(parent, style="Surface.TFrame")
         self.app = app
         self.on_change = on_change
         scale = app.dpi / 96.0
         self.scale = scale
-        self.width = round(250 * scale) - 28       # 레일 너비 - 좌우 여백(padx 14 픽셀 x 2)
+        self.width = round(width * scale)
         self.height = round(self.width * 0.88)
         self.formation = ""
         self.selected: list[str] = []
         self.slots: list[tuple[str, float, float]] = []
         self.cursor = 0
-        self.canvas = tk.Canvas(self, width=self.width, height=self.height, background=theme.TURF,
-                                highlightthickness=round(2 * scale), highlightbackground=theme.TURF,
-                                highlightcolor=theme.CARD_YELLOW, takefocus=1, borderwidth=0)
+        self.canvas = tk.Canvas(self, width=self.width, height=self.height, background=theme.CARD,
+                                highlightthickness=round(2 * scale), highlightbackground=theme.CARD,
+                                highlightcolor=theme.PRIMARY, takefocus=1, borderwidth=0)
         self.canvas.pack()
         self.canvas.bind("<Button-1>", self.on_click)
         self.canvas.bind("<Left>", lambda _e: self.move_cursor(-1))
@@ -309,15 +312,16 @@ class PitchPicker(ttk.Frame):
         pad = round(5 * s)
         x0, y0, x1, y1 = pad, pad, self.width - pad, self.height - pad
         line = max(1, round(s))
-        c.create_rectangle(x0, y0, x1, y1, fill=theme.TURF_2, outline=theme.PITCH_LINE, width=line)
+        c.create_rectangle(x0, y0, x1, y1, fill=theme.PAGE, outline=theme.BORDER_STRONG, width=line)
         cx, w, h = (x0 + x1) / 2, x1 - x0, y1 - y0
-        c.create_rectangle(cx - w * 0.28, y1 - h * 0.15, cx + w * 0.28, y1, outline=theme.PITCH_LINE, width=line)
-        c.create_rectangle(cx - w * 0.12, y1 - h * 0.06, cx + w * 0.12, y1, outline=theme.PITCH_LINE, width=line)
+        c.create_line(x0, (y0 + y1) / 2, x1, (y0 + y1) / 2, fill=theme.BORDER_STRONG, width=line)
+        c.create_rectangle(cx - w * 0.28, y1 - h * 0.15, cx + w * 0.28, y1, outline=theme.BORDER_STRONG, width=line)
+        c.create_rectangle(cx - w * 0.12, y1 - h * 0.06, cx + w * 0.12, y1, outline=theme.BORDER_STRONG, width=line)
         rows = logic.formation_rows(self.formation)
         self.slots = []
         if not rows:
             c.create_text(cx, (y0 + y1) / 2, text="포메이션을 고르면\n자리가 나타납니다",
-                          fill=theme.PITCH_LINE, font=self.app.fonts.spec("label"), justify="center")
+                          fill=theme.MUTED, font=self.app.fonts.spec("label"), justify="center")
             return
         radius = 14 * s
         margin = radius + 5 * s
@@ -331,8 +335,8 @@ class PitchPicker(ttk.Frame):
             picked = code in self.selected
             ring = focused and index == self.cursor
             c.create_oval(x - radius, y - radius, x + radius, y + radius,
-                          fill=theme.CARD_YELLOW if picked else theme.PITCH_LINE,
-                          outline=theme.INK if (picked or ring) else theme.TURF,
+                          fill=theme.PRIMARY if picked else theme.CARD,
+                          outline=theme.INK if ring else (theme.PRIMARY if picked else theme.SUBTLE),
                           width=max(2, round(2.5 * s)) if ring else line, tags=("slot", f"code:{code}"))
-            c.create_text(x, y, text=code, fill=theme.INK if picked else theme.TURF,
+            c.create_text(x, y, text=code, fill=theme.WHITE if picked else theme.MUTED,
                           font=(self.app.fonts.num, 8, "bold"), tags=("slot", f"code:{code}"))

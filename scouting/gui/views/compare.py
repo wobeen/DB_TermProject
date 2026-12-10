@@ -18,6 +18,7 @@ from matplotlib.ticker import MaxNLocator
 from scouting.services import compare, players
 from .. import logic, theme
 from ..common import clear_tree, make_tree
+from ..components import ActionButton, Card, SearchField
 from ..widgets import Autocomplete
 
 HOVER_RADIUS = 40          # 논리 px: 이보다 먼 점에는 툴팁을 띄우지 않는다
@@ -49,86 +50,85 @@ class CompareView(ttk.Frame):
         self.hover_marker = self.hover_tip = None
         self.last_motion = 0.0
         s = self.scale
-        pad = {"padx": 14}
+        gap = round(14 * s)
 
         # --- 선수 고르기: 이름 칸 + 칩 (소개 문구는 2명 미만일 때 빈 화면에 나온다) ----------------
         picker = ttk.Frame(self)
-        picker.pack(fill="x", pady=(12, 0), **pad)
-        ttk.Label(picker, text="선수 추가").pack(side="left")
+        picker.pack(fill="x")
         self.name = tk.StringVar()
-        self.entry = ttk.Entry(picker, textvariable=self.name, width=24)
-        self.entry.pack(side="left", padx=(8, 0))
+        self.field = SearchField(picker, self.name, placeholder="선수 이름으로 추가", width=22)
+        self.field.pack(side="left")
+        self.entry = self.field.entry
         self.auto = Autocomplete(
-            self.entry, app, min_chars=2, render=logic.suggestion_row,
+            self.entry, app, min_chars=2, render=logic.suggestion_row, anchor=self.field,
             job=lambda text: (lambda conn: players.suggest_players(conn, text, limit=8)),
             on_accept=self.accept_suggestion)
         self.entry.bind("<Return>", lambda _e: self.app.set_status("이름 목록에서 선수를 고르세요 (↑/↓ 이동, Enter 선택)"),
                         add="+")
         self.chips = ttk.Frame(picker)
-        self.chips.pack(side="left", padx=(14, 0))
+        self.chips.pack(side="left", padx=(gap, 0))
         self.count = ttk.Label(picker, text="", style="Muted.TLabel")
         self.count.pack(side="right")
         self.note = ttk.Label(self, text="", style="Muted.TLabel")      # 거절 안내가 있을 때만 보인다
 
         # --- 본문: 위(차트 | 요약 표), 아래(나이별 표) --------------------------------------
         self.body = ttk.Frame(self)
-        self.body.pack(fill="both", expand=True, pady=(4, 10), **pad)
+        self.body.pack(fill="both", expand=True, pady=(gap, 0))
         top = ttk.Frame(self.body)
         top.pack(fill="x")
         top.columnconfigure(0, weight=1)
         top.rowconfigure(0, weight=1)
 
-        chart_box = ttk.Frame(top)
-        chart_box.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
-        bar = ttk.Frame(chart_box)
-        bar.pack(fill="x")
-        ttk.Label(bar, text="시장가치 비교", style="Section.TLabel").pack(side="left")
-        seg = ttk.Frame(bar)
+        chart_box = Card(top, padding=(18, 14))
+        chart_box.grid(row=0, column=0, sticky="nsew", padx=(0, gap))
+        bar = chart_box.header("시장가치 비교", pady=4)
+        seg = ttk.Frame(bar, style="Surface.TFrame")
         seg.pack(side="right")
         self.axis_buttons = {}
         for value, text in ((logic.AGE_AXIS, "나이 기준"), (logic.DATE_AXIS, "연도 기준")):
-            btn = ttk.Button(seg, text=text, command=lambda v=value: self.set_axis(v))
-            btn.pack(side="left")
+            btn = ActionButton(seg, text, command=lambda v=value: self.set_axis(v), kind="SegOff")
+            btn.pack(side="left", padx=(round(4 * s), 0))
             self.axis_buttons[value] = btn
         self.style_axis()
-        self.figure = Figure(figsize=(6, 3), dpi=100, facecolor=theme.PITCH_LINE, constrained_layout=True)
+        self.figure = Figure(figsize=(6, 3), dpi=100, facecolor=theme.CARD, constrained_layout=True)
         self.canvas = FigureCanvasTkAgg(self.figure, master=chart_box)
         widget = self.canvas.get_tk_widget()
         # career.py 와 같은 이유로 matplotlib 의 배율 보정을 끈다 (Tk 가 이미 물리 픽셀로 보고한다).
         widget.unbind("<Map>")
         self.canvas._set_device_pixel_ratio(1)
-        widget.configure(highlightthickness=0, height=round(240 * s), width=round(400 * s))
-        widget.pack(fill="both", expand=True, pady=(6, 0))
+        widget.configure(highlightthickness=0, height=round(240 * s), width=round(400 * s), background=theme.CARD)
+        widget.pack(fill="both", expand=True)
         self.canvas.mpl_connect("motion_notify_event", self.on_motion)
         self.canvas.mpl_connect("axes_leave_event", lambda _e: self.hide_hover())
         self.canvas.mpl_connect("figure_leave_event", lambda _e: self.hide_hover())
 
-        summary_box = ttk.Frame(top)
+        summary_box = Card(top, padding=(18, 14))
         summary_box.grid(row=0, column=1, sticky="nsew")
-        ttk.Label(summary_box, text="요약", style="Section.TLabel").pack(anchor="w")
-        self.grid_frame = tk.Frame(summary_box, background=theme.RULE, borderwidth=0)
-        self.grid_frame.pack(fill="x", pady=(6, 0))
-        ttk.Label(summary_box, text=logic.COMPARE_EMPHASIS_NOTE, style="Muted.TLabel", justify="left",
-                  wraplength=round(600 * s)).pack(anchor="w", pady=(4, 0))
+        summary_box.header("요약", pady=6)
+        self.grid_frame = tk.Frame(summary_box, background=theme.BORDER, borderwidth=0)
+        self.grid_frame.pack(fill="x")
+        ttk.Label(summary_box, text=logic.COMPARE_EMPHASIS_NOTE, style="CardMuted.TLabel", justify="left",
+                  wraplength=round(600 * s)).pack(anchor="w", pady=(round(6 * s), 0))
 
-        bottom = ttk.Frame(self.body)
-        bottom.pack(fill="both", expand=True, pady=(10, 0))
-        title = ttk.Frame(bottom)
-        title.pack(fill="x")
-        ttk.Label(title, text="나이별 리그 출전", style="Section.TLabel").pack(side="left")
+        bottom = Card(self.body, padding=(18, 14))
+        bottom.pack(fill="both", expand=True, pady=(gap, 0))
+        title = bottom.header("나이별 리그 출전", pady=6)
         ttk.Label(title, text="칸: 구단 · 리그 출전 시간 · 골+도움 (시즌 시작 7/1 나이). 열을 더블클릭하면 커리어가 열립니다.",
-                  style="Muted.TLabel").pack(side="left", padx=(12, 0))
+                  style="CardMuted.TLabel").pack(side="left", padx=(round(12 * s), 0))
         columns = (("age", "나이", 64),) + tuple((f"p{i}", "", 240, True) for i in range(logic.COMPARE_MAX))
         self.age_tree = make_tree(bottom, columns, height=8, left=tuple(f"p{i}" for i in range(logic.COMPARE_MAX)),
-                                  style="Compare.Treeview", pad=(0, 4))
-        self.age_tree.column("age", anchor="center")
-        self.age_tree.heading("age", anchor="center")
+                                  center=("age",), style="Compare.Treeview", pad=(0, 0))
         self.age_tree.tag_configure("zebra1", background=theme.ZEBRA)
         self.age_tree.bind("<Double-1>", self.on_age_double)
 
-        self.empty = ttk.Label(self.body, text=logic.COMPARE_EMPTY, style="Empty.TLabel", anchor="center",
+        self.empty_card = Card(self.body, padding=40)
+        self.empty = ttk.Label(self.empty_card, text=logic.COMPARE_EMPTY, style="Empty.TLabel", anchor="center",
                                justify="center", wraplength=round(620 * s))
+        self.empty.pack(fill="both", expand=True)
         self.refresh()
+
+    def header_text(self):
+        return logic.COMPARE_TITLE, logic.COMPARE_SUBTITLE
 
     # --- 선수 고르기 ---------------------------------------------------------------------
     def accept_suggestion(self, item):
@@ -168,7 +168,7 @@ class CompareView(ttk.Frame):
         """'비교에 추가'를 거절한 이유를 탭 안에도 보여 준다. 없으면 줄을 접는다."""
         self.note.configure(text=text, style="Error.TLabel" if error else "Muted.TLabel")
         if text:
-            self.note.pack(fill="x", padx=14, pady=(4, 0), before=self.body)
+            self.note.pack(fill="x", pady=(round(8 * self.scale), 0), before=self.body)
         else:
             self.note.pack_forget()
 
@@ -180,14 +180,14 @@ class CompareView(ttk.Frame):
         for pid in self.ids:
             slot = self.slots[pid]
             bg, fg = theme.SERIES[slot], theme.SERIES_TEXT[slot]
-            chip = tk.Frame(self.chips, background=bg)
-            chip.pack(side="left", padx=(0, round(6 * s)))
+            chip = ttk.Frame(self.chips, style=f"Series{slot}.TFrame", padding=(round(8 * s), round(2 * s)))
+            chip.pack(side="left", padx=(0, round(8 * s)))
             tk.Label(chip, text=f"{theme.SERIES_GLYPHS[slot]} {self.names.get(pid, f'#{pid}')}", background=bg,
-                     foreground=fg, font=self.fonts.semibold(10), padx=round(8 * s), pady=round(2 * s)).pack(side="left")
+                     foreground=fg, font=self.fonts.semibold(10), padx=round(4 * s), pady=round(3 * s)).pack(side="left")
             tk.Button(chip, text="×", command=lambda p=pid: self.remove(p), background=bg, foreground=fg,
-                      activebackground=theme.mix(bg, theme.PITCH_LINE, 0.25), activeforeground=fg, relief="flat",
+                      activebackground=bg, activeforeground=theme.mix(fg, bg, 0.35), relief="flat",
                       borderwidth=0, highlightthickness=0, cursor="hand2", font=self.fonts.semibold(11),
-                      padx=round(6 * s), pady=0, takefocus=1).pack(side="left", fill="y")
+                      padx=round(4 * s), pady=0, takefocus=1).pack(side="left", fill="y")
         self.count.configure(text=f"{len(self.ids)} / {logic.COMPARE_MAX}명")
         self.app.set_compare_count(len(self.ids))
 
@@ -236,10 +236,10 @@ class CompareView(ttk.Frame):
             else:
                 text = logic.COMPARE_ONE_MORE if self.ids else logic.COMPARE_EMPTY
             self.empty.configure(text=text)
-            self.empty.place(relx=0, rely=0, relwidth=1, relheight=1)
-            self.empty.lift()
+            self.empty_card.place(relx=0, rely=0, relwidth=1, relheight=1)
+            self.empty_card.lift()
             return
-        self.empty.place_forget()
+        self.empty_card.place_forget()
         self.shown = list(self.ids)
         items = [self.cache[p] for p in self.shown]
         self.draw_chart(items)
@@ -309,8 +309,8 @@ class CompareView(ttk.Frame):
         self.canvas.draw_idle()
 
     def _make_hover(self, ax, s):
-        box = {"boxstyle": "square,pad=0.45", "fc": theme.PITCH_LINE, "ec": theme.RULE, "lw": 1}
-        self.hover_marker, = ax.plot([], [], marker="o", markersize=8 * s, color=theme.CARD_YELLOW,
+        box = {"boxstyle": "round,pad=0.5", "fc": theme.CARD, "ec": theme.BORDER_STRONG, "lw": 1}
+        self.hover_marker, = ax.plot([], [], marker="o", markersize=8 * s, color=theme.PRIMARY,
                                      markeredgecolor=theme.INK, markeredgewidth=0.8, linestyle="none", zorder=7,
                                      visible=False)
         self.hover_tip = ax.annotate("", (0, 0), xytext=(10, 10), textcoords="offset points", fontsize=9 * s,
@@ -379,19 +379,19 @@ class CompareView(ttk.Frame):
             grid.columnconfigure(j, weight=1 if j <= n else 0, uniform="player" if j <= n else "",
                                  minsize=round(104 * s) if j <= n else 0)
         body, label_font = self.fonts.spec("body"), self.fonts.spec("label")
-        tk.Frame(grid, background=theme.PITCH_LINE).grid(row=0, column=0, sticky="nsew", padx=(1, 0), pady=(1, 0))
+        tk.Frame(grid, background=theme.CARD).grid(row=0, column=0, sticky="nsew", padx=(1, 0), pady=(1, 0))
         for j, item in enumerate(items):
             pid = item["player_id"]
             slot = self.slots[pid]
-            cell = tk.Frame(grid, background=theme.PITCH_LINE)
+            cell = tk.Frame(grid, background=theme.CARD)
             cell.grid(row=0, column=j + 1, sticky="nsew", padx=(1, 1 if j == n - 1 else 0), pady=(1, 0))
             tk.Frame(cell, background=theme.SERIES[slot], height=round(4 * s)).pack(fill="x")
-            line = tk.Frame(cell, background=theme.PITCH_LINE)
+            line = tk.Frame(cell, background=theme.CARD)
             line.pack(pady=(round(3 * s), 0))
-            glyph = tk.Label(line, text=theme.SERIES_GLYPHS[slot], background=theme.PITCH_LINE,
+            glyph = tk.Label(line, text=theme.SERIES_GLYPHS[slot], background=theme.CARD,
                              foreground=theme.SERIES[slot], font=self.fonts.semibold(10))
             glyph.pack(side="left")
-            name = tk.Label(line, text=item["name"], background=theme.PITCH_LINE, foreground=theme.INK,
+            name = tk.Label(line, text=item["name"], background=theme.CARD, foreground=theme.INK,
                             font=self.fonts.semibold(10), wraplength=round(120 * s), justify="center")
             name.pack(side="left", padx=(round(3 * s), 0))
             ttk.Button(cell, text="커리어 보기", style="Link.TButton", takefocus=1,
@@ -399,14 +399,15 @@ class CompareView(ttk.Frame):
             for widget in (cell, line, glyph, name):
                 widget.bind("<Double-1>", lambda _e, p=pid: self.open_career(p))
         for i, row in enumerate(logic.compare_table(items), start=1):
-            bg = theme.PITCH_LINE if i % 2 else theme.ZEBRA
+            bg = theme.CARD if i % 2 else theme.ZEBRA
             last = i == len(logic.COMPARE_ROWS)
             tk.Label(grid, text=row["label"], background=bg, foreground=theme.MUTED, font=label_font, anchor="w",
                      padx=round(8 * s), pady=round(1 * s)).grid(row=i, column=0, sticky="nsew", padx=(1, 0),
                                                                  pady=(0, 1 if last else 0))
             for j, text in enumerate(row["cells"]):
                 best = j in row["best"]
-                cell = tk.Label(grid, text=text, background=theme.BEST_TINT if best else bg, foreground=theme.INK,
+                cell = tk.Label(grid, text=text, background=theme.BEST_TINT if best else bg,
+                                foreground=theme.PRIMARY if best else theme.INK,
                                 font=self.fonts.semibold(10) if best else body, anchor="center",
                                 padx=round(6 * s), pady=round(1 * s))
                 cell.grid(row=i, column=j + 1, sticky="nsew", padx=(1, 1 if j == n - 1 else 0),
@@ -420,12 +421,12 @@ class CompareView(ttk.Frame):
 
     # --- 나이별 표 -------------------------------------------------------------------------
     def _marker_image(self, slot) -> tk.PhotoImage:
-        """나이별 표 열 머리의 시리즈 표시: 차트와 같은 색·모양(●■▲◆)을 머리 바탕(PAPER) 위에 그린 작은 그림."""
+        """나이별 표 열 머리의 시리즈 표시: 차트와 같은 색·모양(●■▲◆)을 머리 바탕(HOVER) 위에 그린 작은 그림."""
         if slot in self.marker_images:
             return self.marker_images[slot]
         size = max(9, round(11 * self.scale))
         image = tk.PhotoImage(master=self, width=size, height=size)
-        image.put(theme.PAPER, to=(0, 0, size, size))
+        image.put(theme.HOVER, to=(0, 0, size, size))
         c, r = (size - 1) / 2, size / 2
         shape = theme.SERIES_MARKERS[slot]
         for y in range(size):

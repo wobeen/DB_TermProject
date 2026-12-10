@@ -375,3 +375,100 @@ def test_prospect_row_marks_missing_value():
            "s2_multiple": 5.1, "s3_gap": None, "hindsight": None}
     shown = logic.prospect_row(row, hindsight=False)
     assert shown[5] == "-  " and shown[7] == "가치 없음  "
+
+
+def test_initials_and_avatar_colour_hashing():
+    assert logic.initials("Lamine Yamal") == "LY"
+    assert logic.initials("Heung-min Son") == "HS"
+    assert logic.initials("Rodri") == "R"
+    assert logic.initials("손흥민") == "손"
+    assert logic.initials("  ") == "?" and logic.initials(None) == "?"
+    assert logic.initials("Kylian Mbappé Lottin") == "KL"                   # 처음과 마지막 단어
+    # 같은 키는 언제나 같은 색 번호 (crc32, 실행마다 바뀌는 hash() 가 아님), 범위 안
+    assert logic.avatar_index(937958, 8) == logic.avatar_index("937958", 8)
+    assert all(0 <= logic.avatar_index(k, 8) < 8 for k in range(200))
+    assert len({logic.avatar_index(k, 8) for k in range(200)}) == 8         # 고르게 퍼진다
+    assert logic.avatar_index(1, 0) == 0
+
+
+def test_stat_tiles_use_latest_league_season():
+    rows = [
+        {"season": 2023, "is_subtotal": 0, "apps": 9, "goals": 9, "assists": 9},
+        {"season": 2023, "is_subtotal": 1, "apps": 20, "goals": 5, "assists": 3},
+        {"season": 2024, "is_subtotal": 1, "apps": 28, "goals": 5, "assists": None},
+    ]
+    assert logic.stat_tiles(rows) == {"season": "2024/25", "tiles": [("출전", 28), ("득점", 5), ("도움", 0)]}
+    assert logic.stat_tiles([]) is None
+    assert logic.stat_tiles(rows[:1]) is None                                 # 소계가 없으면 없음
+
+
+def test_season_bars_keep_last_seasons_in_order():
+    rows = [{"season": y, "is_subtotal": 1, "goals": y - 2018, "assists": None} for y in (2024, 2019, 2021, 2020,
+                                                                                         2023, 2022)]
+    bars = logic.season_bars(rows, last=5)
+    assert bars["seasons"] == ["20/21", "21/22", "22/23", "23/24", "24/25"]
+    assert bars["goals"] == [2, 3, 4, 5, 6] and bars["assists"] == [0] * 5
+    assert logic.season_bars([]) == {"seasons": [], "goals": [], "assists": []}
+
+
+def test_label_points_keep_first_last_and_peak():
+    assert logic.label_points([1, 2, 3]) == [0, 1, 2]
+    values = [1, 2, 9, 3, 4, 5, 6, 7, 8, 2]
+    picks = logic.label_points(values, 5)
+    assert len(picks) == 5 and {0, 9, 2} <= set(picks) and picks == sorted(picks)
+    assert logic.label_points([], 5) == []
+
+
+def test_profile_lines_and_badge():
+    card = {"name": "X", "sub_position": "Right Winger", "pos_group": "FW", "current_club_name": "FC Barcelona",
+            "country_of_citizenship": "Spain", "age": 18, "height_cm": 180, "foot": "left"}
+    assert logic.position_caps(card) == "RIGHT WINGER"
+    assert logic.position_caps({"pos_group": "MF"}) == "미드필더" and logic.position_caps({}) == "-"
+    assert logic.club_nat_line(card) == "FC Barcelona  |  Spain"
+    assert logic.profile_facts(card) == "나이 18세  ·  신장 180cm  ·  주발 왼발"
+    assert logic.profile_facts({}) == "나이 -  ·  신장 -  ·  주발 -"
+    assert logic.data_badge({"game": "2026-07-06", "valuation": "2026-06-12"}) == "데이터 기준 2026.07"
+    assert logic.data_badge({"game": None, "valuation": "2026-06-12"}) == "데이터 기준 2026.06"
+    assert logic.data_badge({}) == "데이터 기준 -"
+    assert logic.nav_label("선수 비교", 0) == "선수 비교" and logic.nav_label("선수 비교", 3) == "선수 비교 (3)"
+
+
+def test_pitch_spot_for_codes_and_groups():
+    assert logic.pitch_spot({"sub_position": "Right Winger"}) == ("AMR", 0.74, 0.82)
+    assert logic.pitch_spot({"sub_position": None, "pos_group": "DF"})[0] == "CB"
+    assert logic.pitch_spot({}) is None
+    for code in logic.POSITION_SUBS:                                          # 모든 코드에 자리가 있다
+        x, y = logic.PITCH_SPOTS[code]
+        assert 0 < x < 1 and 0 < y < 1
+    assert logic.PITCH_SPOTS["GK"][0] < logic.PITCH_SPOTS["CB"][0] < logic.PITCH_SPOTS["ST"][0]   # 공격 = 오른쪽
+
+
+def test_favourite_toggle_is_pure_and_keeps_order():
+    a = {"player_id": 1, "name": "A", "age": 20, "extra": "x"}
+    b = {"player_id": 2, "name": "B"}
+    favs, added = logic.toggle_favourite({}, a)
+    assert added and list(favs) == [1] and "extra" not in favs[1] and favs[1]["name"] == "A"
+    favs2, added = logic.toggle_favourite(favs, b)
+    assert added and list(favs2) == [1, 2] and list(favs) == [1]              # 원래 목록은 그대로
+    favs3, added = logic.toggle_favourite(favs2, {"player_id": "1"})
+    assert not added and list(favs3) == [2]
+    row = logic.favourite_row({**logic.favourite_info(a), "pos_group": "FW", "sub_position": "Right Winger",
+                               "latest_value_eur": 1_200_000})
+    assert row == ("A", "AMR 공격수", "-", "-", "20", "€1.2M", "★")
+
+
+def test_filter_chip_texts():
+    assert logic.league_chip_text(None) == "리그 전체"
+    assert logic.league_chip_text("league", league="Premier League (England)") == "Premier League"
+    assert logic.league_chip_text("club", club="Alpha FC") == "Alpha FC"
+    assert logic.league_chip_text("text", text=" Gamma ") == "구단 'Gamma'"
+    assert logic.position_chip_text([]) == "포지션 전체"
+    assert logic.position_chip_text(["ST", "AMR"]) == "포지션 ST, AMR"
+    assert logic.position_chip_text(["ST", "AMR", "AML", "CM"]) == "포지션 ST, AMR, AML 외 1"
+    assert logic.nationality_chip_text(" ") == "국적 전체" and logic.nationality_chip_text("Spain") == "국적 Spain"
+    assert logic.age_chip_text("", "") == "나이 전체" and logic.age_chip_text("", "25") == "25세 이하"
+    assert logic.age_chip_text("", "23") == "나이 범위"                    # '23세 이하' 칩과 같은 글을 되풀이하지 않는다
+    assert not logic.age_filter_active("", "23") and logic.age_filter_active("", "25")
+    assert logic.age_filter_active("18", "23") and not logic.age_filter_active(" ", "")
+    assert logic.age_chip_text("18", "") == "18세 이상" and logic.age_chip_text("18", "23") == "18~23세"
+    assert logic.short_league("LaLiga (Spain)") == "LaLiga"

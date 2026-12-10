@@ -13,8 +13,8 @@ from matplotlib.patches import Rectangle
 from scouting.services import players
 from .. import logic, theme
 from ..common import clear_tree, make_tree
+from ..components import ActionButton, Avatar, Card, icon, scale_of
 
-FOOT_KO = {"left": "왼발", "right": "오른발", "both": "양발"}
 LEDGER_COLLAPSED = 5
 
 
@@ -53,62 +53,69 @@ class CareerView(ttk.Frame):
         self.xlim_lo = None
         self.season_names: dict = {}
         self.ledger_open = False
-        scale = app.dpi / 96.0
+        scale = scale_of(parent)
         self.chart_scale = max(1.0, scale)
-        pad = {"padx": 14}
+        gap = round(14 * scale)
 
-        # --- 위쪽 줄: 검색으로 돌아가기 / 이전·다음 선수 -------------------------
+        # --- 위쪽 줄: 돌아가기 / 비교에 추가 / 관심 선수 / 이전·다음 선수 -------------------------
         nav = ttk.Frame(self)
-        nav.pack(fill="x", pady=(10, 0), **pad)
-        self.back_btn = ttk.Button(nav, text="검색 결과로", command=app.go_back)
+        nav.pack(fill="x")
+        self.back_btn = ActionButton(nav, "검색 결과로", command=app.go_back, on=theme.PAGE,
+                                     icon_name="chevron_left", icon_size=14)
         self.back_btn.pack(side="left")
-        self.compare_btn = ttk.Button(nav, text="비교에 추가", command=self.add_to_compare)
-        self.compare_btn.pack(side="left", padx=(8, 0))
+        self.compare_btn = ActionButton(nav, "비교에 추가", command=self.add_to_compare, on=theme.PAGE)
+        self.compare_btn.pack(side="left", padx=(round(8 * scale), 0))
+        self.star_btn = ActionButton(nav, "관심 선수", command=self.toggle_star, on=theme.PAGE, icon_name="star",
+                                     icon_color=theme.MUTED, icon_size=16)
+        self.star_btn.pack(side="left", padx=(round(8 * scale), 0))
         self.pager = ttk.Frame(nav)
-        self.prev_btn = ttk.Button(self.pager, text="이전 선수", command=lambda: self.step(-1))
+        self.prev_btn = ActionButton(self.pager, "이전 선수", command=lambda: self.step(-1), on=theme.PAGE)
         self.pos_label = ttk.Label(self.pager, text="", style="Pill.TLabel")
-        self.next_btn = ttk.Button(self.pager, text="다음 선수", command=lambda: self.step(1))
+        self.next_btn = ActionButton(self.pager, "다음 선수", command=lambda: self.step(1), on=theme.PAGE)
         self.prev_btn.pack(side="left")
         self.pos_label.pack(side="left", padx=8)
         self.next_btn.pack(side="left")
 
-        # --- 이름과 기본 정보 ----------------------------------------------------
-        title = ttk.Frame(self)
-        title.pack(fill="x", pady=(2, 2), **pad)
-        self.name_label = ttk.Label(title, text="", style="Name.TLabel")
-        self.name_label.pack(side="left")
-        money = ttk.Frame(title)
-        money.pack(side="right", anchor="s", pady=(0, 6))
-        ttk.Label(money, text="현재 가치", style="Muted.TLabel").grid(row=0, column=0, sticky="sw")
+        # --- 프로필 카드: 아바타, 기본 정보, 현재/최고 가치 ----------------------------------------
+        profile = Card(self, padding=(18, 14))
+        profile.pack(fill="x", pady=(gap, 0))
+        self.avatar = Avatar(profile, size=52)
+        self.avatar.pack(side="left", padx=(0, round(18 * scale)))
+        money = ttk.Frame(profile, style="Surface.TFrame")
+        money.pack(side="right")
+        ttk.Label(money, text="현재 가치", style="CardMuted.TLabel").grid(row=0, column=0, sticky="w")
         self.now_value = ttk.Label(money, text="-", style="Big.TLabel")
-        self.now_value.grid(row=0, column=1, sticky="sw", padx=(8, 36))
-        ttk.Label(money, text="최고 가치", style="Muted.TLabel").grid(row=0, column=2, sticky="sw")
-        self.peak_value = ttk.Label(money, text="-", style="Big.TLabel")
-        self.peak_value.grid(row=0, column=3, sticky="sw", padx=(8, 6))
-        self.peak_date = ttk.Label(money, text="", style="Muted.TLabel")
-        self.peak_date.grid(row=0, column=4, sticky="sw")
-        facts = ttk.Frame(self)
-        facts.pack(fill="x", **pad)
+        self.now_value.grid(row=1, column=0, sticky="w", padx=(0, round(32 * scale)))
+        ttk.Label(money, text="최고 가치", style="CardMuted.TLabel").grid(row=0, column=1, sticky="w")
+        peak = ttk.Frame(money, style="Surface.TFrame")
+        peak.grid(row=1, column=1, sticky="w")
+        self.peak_value = ttk.Label(peak, text="-", style="Big.TLabel")
+        self.peak_value.pack(side="left")
+        self.peak_date = ttk.Label(peak, text="", style="CardMuted.TLabel")
+        self.peak_date.pack(side="left", padx=(round(6 * scale), 0), pady=(round(4 * scale), 0))
+        facts = ttk.Frame(profile, style="Surface.TFrame")
+        facts.pack(side="left", fill="x", expand=True)
         self.fact_labels = {}
         for col, key in enumerate(("생년월일", "국적", "포지션", "주발", "키", "현재 구단")):
-            ttk.Label(facts, text=key, style="Muted.TLabel").grid(row=0, column=col, sticky="w", padx=(0, 28))
-            value = ttk.Label(facts, text="")
-            value.grid(row=1, column=col, sticky="w", padx=(0, 28))
+            ttk.Label(facts, text=key, style="CardMuted.TLabel").grid(row=0, column=col, sticky="w",
+                                                                      padx=(0, round(28 * scale)))
+            value = ttk.Label(facts, text="", style="CardStrong.TLabel")
+            value.grid(row=1, column=col, sticky="w", padx=(0, round(28 * scale)), pady=(round(2 * scale), 0))
             self.fact_labels[key] = value
 
         # --- 커리어 경로 (구단 띠 + 시장가치) -----------------------------------------
-        title_row = ttk.Frame(self)
-        title_row.pack(fill="x", pady=(12, 2), **pad)
-        ttk.Label(title_row, text="커리어 경로", style="Section.TLabel").pack(side="left")
-        ttk.Label(title_row, style="Muted.TLabel", text="노란 표시는 이적료가 있는 이적입니다. "
+        strip_card = Card(self, padding=(18, 12))
+        strip_card.pack(fill="x", pady=(gap, 0))
+        title_row = strip_card.header("커리어 경로", pady=2)
+        ttk.Label(title_row, style="CardMuted.TLabel", text="검은 눈금은 이적료가 있는 이적입니다. "
                   "차트를 선택하고 좌우 방향키를 누르면 날짜별 값을 볼 수 있습니다.").pack(side="right")
-        self.strip_fig = Figure(figsize=(8, 2.3), dpi=100, facecolor=theme.PITCH_LINE, constrained_layout=True)
-        self.strip_canvas = FigureCanvasTkAgg(self.strip_fig, master=self)
+        self.strip_fig = Figure(figsize=(8, 2.3), dpi=100, facecolor=theme.CARD, constrained_layout=True)
+        self.strip_canvas = FigureCanvasTkAgg(self.strip_fig, master=strip_card)
         strip_widget = self.strip_canvas.get_tk_widget()
-        strip_widget.configure(height=round(165 * scale), highlightthickness=round(2 * scale),
-                               highlightbackground=theme.PITCH_LINE, highlightcolor=theme.CARD_YELLOW,
-                               takefocus=1)
-        strip_widget.pack(fill="x", **pad)
+        strip_widget.configure(height=round(140 * scale), highlightthickness=round(2 * scale),
+                               highlightbackground=theme.CARD, highlightcolor=theme.PRIMARY,
+                               background=theme.CARD, takefocus=1)
+        strip_widget.pack(fill="x")
         self.strip_canvas.mpl_connect("resize_event", lambda _e: self.place_strip_labels())
         self.strip_canvas.mpl_connect("motion_notify_event", self.on_motion)
         self.strip_canvas.mpl_connect("axes_leave_event", lambda _e: self.hide_hover())
@@ -119,58 +126,42 @@ class CareerView(ttk.Frame):
         strip_widget.bind("<FocusOut>", lambda _e: self.hide_hover())
         strip_widget.bind("<Button-1>", lambda _e: strip_widget.focus_set(), add="+")
 
-        # --- 아래쪽: 이적 이력 (항상 5줄, 펼치면 전부) ------------------------------------
-        ledger = ttk.Frame(self)
-        ledger.pack(side="bottom", fill="x", pady=(4, 10), **pad)
-        head = ttk.Frame(ledger)
-        head.pack(fill="x")
-        ttk.Label(head, text="이적 이력", style="Section.TLabel").pack(side="left")
-        self.ledger_btn = ttk.Button(head, text="전체 보기", command=self.toggle_ledger)
-        self.ledger_btn.pack(side="right")
-        self.transfer_tree = make_tree(
-            ledger,
-            (("date", "날짜", 120), ("season", "시즌", 60), ("route", "이적 (이전 → 이후)", 360, True),
-             ("fee", "이적료", 90), ("value", "당시 가치", 90)),
-            height=LEDGER_COLLAPSED, left=("route", "date", "season"), pad=(0, 4),
-        )
-        self.transfer_tree.tag_configure("upcoming", foreground=theme.MUTED)
-
-        # --- 가운데: 시즌별 기록 표 / 시즌별 차트 ---------------------------------------
+        # --- 아래: 왼쪽 시즌별 기록 표 / 오른쪽 위 시즌별 차트, 오른쪽 아래 이적 이력 -----------------------
+        # (세로로 셋을 쌓으면 900px 남짓한 노트북 화면에서 표와 차트가 눌려 사라진다)
         middle = ttk.Frame(self)
-        middle.pack(fill="both", expand=True, pady=(8, 0), **pad)
+        middle.pack(fill="both", expand=True, pady=(gap, 0))
         middle.columnconfigure(0, weight=5, uniform="mid")
         middle.columnconfigure(1, weight=4, uniform="mid")
-        middle.rowconfigure(0, weight=1)
-        season_box = ttk.Frame(middle)
-        season_box.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
-        bar = ttk.Frame(season_box)
-        bar.pack(fill="x")
-        ttk.Label(bar, text="시즌별 기록", style="Section.TLabel").pack(side="left")
+        middle.rowconfigure(0, weight=3, uniform="right")      # 오른쪽: 차트 3 : 이적 이력 2
+        middle.rowconfigure(1, weight=2, uniform="right")
+        season_box = Card(middle, padding=(18, 12))
+        season_box.grid(row=0, column=0, rowspan=2, sticky="nsew", padx=(0, gap))
+        bar = season_box.header("시즌별 기록", pady=6)
         self.expanded = False
-        self.toggle_btn = ttk.Button(bar, text="모두 펼치기", command=self.toggle_all)
+        self.toggle_btn = ActionButton(bar, "모두 펼치기", command=self.toggle_all)
         self.toggle_btn.pack(side="right")
         self.scope = tk.StringVar(value="all")
-        seg = ttk.Frame(bar)
-        seg.pack(side="right", padx=10)
+        seg = ttk.Frame(bar, style="Surface.TFrame")
+        seg.pack(side="right", padx=round(10 * scale))
         self.seg_buttons = {}
         for value, text in (("all", "전체 대회"), ("league", "리그만")):
-            btn = ttk.Button(seg, text=text, command=lambda v=value: self.set_scope(v))
-            btn.pack(side="left")
+            btn = ActionButton(seg, text, command=lambda v=value: self.set_scope(v), kind="SegOff")
+            btn.pack(side="left", padx=(0, round(4 * scale)))
             self.seg_buttons[value] = btn
         self.scope.trace_add("write", lambda *_: self.style_scope())
         self.style_scope()
-        self.no_league = ttk.Label(season_box, text=logic.no_league_note(app.coverage),
+        self.no_league = ttk.Label(season_box, text=logic.no_league_note(app.coverage), style="CardBodyMuted.TLabel",
                                    wraplength=round(560 * scale))
         self.season_tree = make_tree(
             season_box,
-            (("club", "구단 / 대회", 190, True), ("apps", "출전", 54), ("starts", "선발", 54), ("min", "분", 66),
-             ("g", "골", 46), ("a", "도움", 52), ("y", "경고", 52), ("r", "퇴장", 52)),
-            height=6, tree_column=("시즌", 100), style="Season.Treeview", left=("club",), pad=(0, 4),
+            (("club", "구단 / 대회", 150, True), ("apps", "출전", 46), ("starts", "선발", 46), ("min", "분", 58),
+             ("g", "골", 40), ("a", "도움", 46), ("y", "경고", 46), ("r", "퇴장", 46)),
+            height=6, tree_column=("시즌", 96), style="Season.Treeview", left=("club",), pad=(0, 0),
         )
         tree = self.season_tree
         tree.tag_configure("parent", font=self.fonts.semibold())
-        tree.tag_configure("zebra1", background=theme.PAPER)
-        tree.tag_configure("hl", background=theme.mix(theme.CARD_YELLOW, theme.PITCH_LINE, 0.6))
+        tree.tag_configure("zebra1", background=theme.ZEBRA)
+        tree.tag_configure("hl", background=theme.PRIMARY_FILL)
         tree.bind("<<TreeviewSelect>>", lambda _e: self.on_table_select())
         tree.bind("<Motion>", self.on_table_motion)
         tree.bind("<Leave>", lambda _e: self.set_table_hover(None))
@@ -178,25 +169,49 @@ class CareerView(ttk.Frame):
         tree.bind("<Return>", self.on_key)
         tree.bind("<space>", self.on_key)
         tree.bind("<Double-1>", lambda e: "break" if tree.identify_row(e.y) in tree.get_children() else None)
-        ttk.Label(season_box, text=logic.coverage_note(app.coverage), style="Muted.TLabel",
-                  wraplength=round(560 * scale)).pack(anchor="w")
+        ttk.Label(season_box, text=logic.coverage_note(app.coverage), style="CardMuted.TLabel",
+                  wraplength=round(560 * scale)).pack(anchor="w", pady=(round(6 * scale), 0))
 
-        chart_box = ttk.Frame(middle)
+        chart_box = Card(middle, padding=(18, 12))
         chart_box.grid(row=0, column=1, sticky="nsew")
-        ttk.Label(chart_box, text="시즌별 출전 시간과 공격포인트", style="Section.TLabel").pack(anchor="w")
-        self.figure = Figure(figsize=(5, 3), dpi=100, facecolor=theme.PITCH_LINE, constrained_layout=True)
+        chart_box.header("시즌별 출전 시간과 공격포인트", pady=2)
+        self.figure = Figure(figsize=(5, 3), dpi=100, facecolor=theme.CARD, constrained_layout=True)
         self.canvas = FigureCanvasTkAgg(self.figure, master=chart_box)
-        self.canvas.get_tk_widget().configure(highlightthickness=0)
+        self.canvas.get_tk_widget().configure(highlightthickness=0, background=theme.CARD, height=round(150 * scale))
         for canvas in (self.strip_canvas, self.canvas):
             # Tk 이 이미 물리 픽셀로 보고하므로 matplotlib 의 배율 보정을 끈다 (켜 두면 위젯이 두 배로 커지고
             # 그림이 절반만 그려진다). <Map> 에 걸린 자동 보정을 풀고 비율을 1 로 고정한다.
             canvas.get_tk_widget().unbind("<Map>")
             canvas._set_device_pixel_ratio(1)
-        self.canvas.get_tk_widget().pack(fill="both", expand=True, pady=(6, 0))
+        self.canvas.get_tk_widget().pack(fill="both", expand=True)
+
+        # --- 이적 이력 (항상 5줄, 펼치면 스크롤로 전부) ------------------------------------
+        ledger = Card(middle, padding=(18, 12))
+        ledger.grid(row=1, column=1, sticky="nsew", pady=(gap, 0))
+        head = ledger.header("이적 이력", pady=6)
+        self.ledger_btn = ActionButton(head, "전체 보기", command=self.toggle_ledger)
+        self.ledger_btn.pack(side="right")
+        self.transfer_tree = make_tree(
+            ledger,
+            (("date", "날짜", 88), ("season", "시즌", 48), ("route", "이적 (이전 → 이후)", 150, True),
+             ("fee", "이적료", 64), ("value", "당시 가치", 72)),
+            height=LEDGER_COLLAPSED, left=("route", "date", "season"), pad=(0, 0),
+        )
+        self.transfer_tree.tag_configure("upcoming", foreground=theme.MUTED)
+        app.favourite_listeners.append(self.refresh_star)
+
+    def header_text(self):
+        """머리말: 선수 이름과 '포지션 · 현재 구단 · 국적'."""
+        if not self.card:
+            return "선수 커리어", logic.CAREER_SUBTITLE
+        card = self.card
+        parts = [logic.position_text(card), card["current_club_name"], card["country_of_citizenship"]]
+        return card["name"], "  ·  ".join(p for p in parts if p and p != "-") or logic.CAREER_SUBTITLE
 
     # --- navigation (검색 결과 안의 이전/다음 선수) ---------------------------
     def refresh_nav(self):
-        back = {"prospects": "저평가 유망주로", "compare": "선수 비교로"}.get(self.app.origin, "검색 결과로")
+        back = {"prospects": "저평가 유망주로", "compare": "선수 비교로",
+                "favourites": "관심 선수로"}.get(self.app.origin, "검색 결과로")
         self.back_btn.configure(text=back)
         self.pager.pack_forget()
         total = self.app.search.total
@@ -216,6 +231,16 @@ class CareerView(ttk.Frame):
         if self.card:
             self.app.add_to_compare(self.card["player_id"], self.card["name"])
 
+    def toggle_star(self):
+        if self.card:
+            self.app.toggle_favourite(self.card)
+
+    def refresh_star(self):
+        starred = self.card is not None and self.app.is_favourite(self.card["player_id"])
+        self.star_btn.configure(image=icon(self, "star_fill" if starred else "star", 16,
+                                           theme.PRIMARY if starred else theme.MUTED),
+                                text="관심 선수" if starred else "관심 선수에 추가")
+
     # --- loading ------------------------------------------------------------
     def load(self, player_id, index=None):
         self.player_id = int(player_id)
@@ -224,6 +249,7 @@ class CareerView(ttk.Frame):
         pid = self.player_id
         cutoff = self.app.cutoff["game"]
         self.refresh_nav()
+        self.refresh_star()
 
         def job(connection):
             return (
@@ -254,12 +280,12 @@ class CareerView(ttk.Frame):
         self.first_appearance = first_appearance
         peak = logic.valuation_series(valuations)["peak"]
         age = "" if card["age"] is None else f" (만 {card['age']}세)"
-        self.name_label.configure(text=card["name"])
+        self.avatar.set(card["name"], card["player_id"])
         values = {
             "생년월일": f"{card['date_of_birth'] or '-'}{age}",
             "국적": card["country_of_citizenship"] or "-",
             "포지션": logic.position_text(card),
-            "주발": FOOT_KO.get(card["foot"], "-"),
+            "주발": logic.FOOT_KO.get(card["foot"], "-"),
             "키": f"{card['height_cm']}cm" if card.get("height_cm") else "-",
             "현재 구단": card["current_club_name"] or "-",
         }
@@ -272,6 +298,9 @@ class CareerView(ttk.Frame):
         self.render_seasons()
         self.draw_charts()
         self.refresh_nav()
+        self.refresh_star()
+        if self.app.current == "career":
+            self.app.refresh_header()
 
     # --- 이적 이력 ledger -------------------------------------------------------
     def render_ledger(self):
@@ -328,7 +357,7 @@ class CareerView(ttk.Frame):
         self.season_tree.item(item, open=flag,
                               text=marker + ("－ " if flag else "＋ ") + self.season_names[item])
 
-    # --- 차트 -> 표: hover 한 날짜의 시즌 행을 노란 막대(▌)와 배경으로 표시, 선택은 건드리지 않는다 ------------
+    # --- 차트 -> 표: hover 한 날짜의 시즌 행을 파란 막대(▌)와 옅은 파란 배경으로 표시, 선택은 건드리지 않는다 ------
     def highlight_season(self, label):
         if label == self.hl_label:
             return
@@ -434,26 +463,27 @@ class CareerView(ttk.Frame):
                    ha="left", va="bottom")
         strip.set_axis_off()
         strip.set_ylim(0, 1)
-        colors = (theme.TURF, theme.TURF_2, theme.YOUTH)
+        colors = theme.STRIP
         for b in self.blocks:
             x0, x1 = _num(b["start"]), _num(b["end"])
             strip.broken_barh([(x0, x1 - x0)], (0, 1), facecolors=colors[b["color"]], edgecolor="none",
                               linewidth=0)                       # 블록은 [시작, 다음 시작) 그대로, 가장자리 여백 없음
             if (b["fee"] or 0) > 0:
-                strip.plot([x0, x0], [0, 0.34], color=theme.CARD_YELLOW, linewidth=2.6 * s,
+                strip.plot([x0, x0], [0, 0.34], color=theme.FEE_MARK, linewidth=2.6 * s,
                            solid_capstyle="butt", zorder=4)
         if len(self.blocks) > 1:        # 경계마다 1px 흰 선 (틈이 아니라 선)
-            strip.vlines([_num(b["start"]) for b in self.blocks[1:]], 0, 1, colors=theme.PITCH_LINE,
+            strip.vlines([_num(b["start"]) for b in self.blocks[1:]], 0, 1, colors=theme.WHITE,
                          linewidth=0.72, zorder=3.5)
         if series["dates"]:
             dates = [datetime.fromisoformat(d) for d in series["dates"]]
             values = [v / 1e6 for v in series["values"]]
-            value.plot(dates, values, color=theme.TURF, linewidth=1.6)
+            value.fill_between(dates, values, color=theme.PRIMARY_AREA, linewidth=0, zorder=1.2)
+            value.plot(dates, values, color=theme.PRIMARY, linewidth=1.8 * s, zorder=3)
             value.set_ylim(0, max(values) * 1.12 or 1)
             peak = series["peak"]
             peak_x, peak_y = datetime.fromisoformat(peak["date"]), peak["market_value_eur"] / 1e6
-            value.scatter([peak_x], [peak_y], s=46 * s, color=theme.CARD_YELLOW, edgecolor=theme.INK,
-                          linewidth=0.8, zorder=5)
+            value.scatter([peak_x], [peak_y], s=46 * s, color=theme.PRIMARY, edgecolor=theme.WHITE,
+                          linewidth=1.2, zorder=5)
             value.annotate(f"최고 {logic.eur(peak['market_value_eur'])}", (peak_x, peak_y),
                            xytext=(8 * s, -2 * s), textcoords="offset points", color=theme.INK,
                            fontsize=9 * s, va="center")
@@ -471,18 +501,18 @@ class CareerView(ttk.Frame):
         self.value_ax = value
         self.val_points = sorted(self.valuations, key=lambda v: v["date"])
         self.val_nums = [_num(v["date"]) for v in self.val_points]
-        box = {"boxstyle": "square,pad=0.45", "fc": theme.PITCH_LINE, "ec": theme.RULE, "lw": 1}
-        self.hover_marker, = value.plot([], [], marker="o", markersize=7 * s, color=theme.CARD_YELLOW,
-                                        markeredgecolor=theme.INK, markeredgewidth=0.8, linestyle="none",
+        box = {"boxstyle": "round,pad=0.5", "fc": theme.CARD, "ec": theme.BORDER_STRONG, "lw": 1}
+        self.hover_marker, = value.plot([], [], marker="o", markersize=7 * s, color=theme.PRIMARY,
+                                        markeredgecolor=theme.WHITE, markeredgewidth=1.2, linestyle="none",
                                         zorder=7, visible=False)
-        self.hover_line = value.axvline(0, color=theme.RULE, linewidth=1.0, zorder=2, visible=False)
+        self.hover_line = value.axvline(0, color=theme.BORDER_STRONG, linewidth=1.0, zorder=2, visible=False)
         self.hover_tip = value.annotate("", (0, 0), xytext=(10, 10), textcoords="offset points", fontsize=9 * s,
                                         color=theme.INK, bbox=box, zorder=12, visible=False, annotation_clip=False)
         self.strip_tip = strip.annotate("", (0, 0), xytext=(0, -8), textcoords="offset points", fontsize=9 * s,
                                         color=theme.INK, bbox=box, zorder=12, visible=False, annotation_clip=False)
         strip.set_zorder(3)                 # 띠 툴팁이 아래 시장가치 축 위에 그려지도록
         self.season_band = Rectangle((0, 0), 1, 1, transform=value.get_xaxis_transform(), zorder=1.5,
-                                     facecolor=theme.CARD_YELLOW, alpha=0.35, edgecolor="none", visible=False)
+                                     facecolor=theme.PRIMARY, alpha=0.12, edgecolor="none", visible=False)
         value.add_patch(self.season_band)
         # constrained layout 이 보이는 툴팁까지 자리 계산에 넣으면, 커서를 올릴 때마다 축이 움직여 띠가 들썩인다.
         for artist in (self.hover_marker, self.hover_line, self.hover_tip, self.strip_tip, self.season_band):
@@ -572,13 +602,13 @@ class CareerView(ttk.Frame):
         self.strip_canvas.draw_idle()
 
     def _draw_season_bands(self, value):
-        """값 축 배경에 시즌(7/1~6/30)을 번갈아 아주 옅은 PAPER 띠로 깐다. 라벨은 place_strip_labels 에서 단다."""
+        """값 축 배경에 시즌(7/1~6/30)을 번갈아 아주 옅은 PAGE 띠로 깐다. 라벨은 place_strip_labels 에서 단다."""
         lo, hi = value.get_xlim()
         self.band_seasons = logic.season_bands(mdates.num2date(lo).date().isoformat(),
                                                mdates.num2date(hi).date().isoformat())
         for index, season in enumerate(self.band_seasons):
             if index % 2:
-                value.axvspan(_num(f"{season}-07-01"), _num(f"{season + 1}-07-01"), facecolor=theme.PAPER,
+                value.axvspan(_num(f"{season}-07-01"), _num(f"{season + 1}-07-01"), facecolor=theme.PAGE,
                               edgecolor="none", zorder=0)
         value.set_xlim(lo, hi)
 
@@ -617,7 +647,7 @@ class CareerView(ttk.Frame):
             text = logic.fit_label(name, width - 2 * pad, measure)
             if text:
                 self.label_artists.append(ax.text(
-                    (x0 + x1) / 2, 0.5, text, color=theme.INK if b.get("youth") else theme.PITCH_LINE,
+                    (x0 + x1) / 2, 0.5, text, color=theme.STRIP_TEXT[b["color"]],
                     fontsize=9 * s, fontfamily=family, ha="center", va="center", zorder=6))
         self._place_season_ticks(measure_family=family, renderer=renderer)
         self.strip_canvas.draw_idle()
@@ -666,8 +696,8 @@ class CareerView(ttk.Frame):
         lg_ga = dict(zip(league["seasons"], league["ga"]))
         names = everything["seasons"]
         xs = list(range(len(names)))
-        ax.bar(xs, everything["minutes"], width=0.8, color=theme.TURF_2_TINT, label="출전 시간(전체)")
-        ax.bar(xs, [lg_min.get(n, 0) for n in names], width=0.8, color=theme.TURF_2, label="출전 시간(리그)")
+        ax.bar(xs, everything["minutes"], width=0.8, color=theme.PRIMARY_FILL, label="출전 시간(전체)")
+        ax.bar(xs, [lg_min.get(n, 0) for n in names], width=0.8, color=theme.SECONDARY, label="출전 시간(리그)")
         step = 1 if len(names) <= 10 else 2
         ax.set_xticks(xs[::step])
         ax.set_xticklabels(names[::step], rotation=45, ha="right")

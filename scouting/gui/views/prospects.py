@@ -12,6 +12,7 @@ from tkinter import ttk
 from scouting.services import prospects
 from .. import logic, theme
 from ..common import clear_tree, make_tree
+from ..components import ActionButton, Card, PrimaryButton
 
 TOP_N = 20
 BAR_W, BAR_H = 150, 9
@@ -37,52 +38,49 @@ class ProspectsView(ttk.Frame):
         self.loaded = False
         s = self.scale
 
-        head = ttk.Frame(self)
-        head.pack(fill="x", padx=14, pady=(12, 0))
-        ttk.Label(head, text=logic.PROSPECTS_TITLE, style="Section.TLabel").pack(anchor="w")
-        ttk.Label(head, text=logic.PROSPECTS_INTRO, style="Muted.TLabel").pack(anchor="w", pady=(2, 0))
-
-        controls = ttk.Frame(self)
-        controls.pack(fill="x", padx=14, pady=(10, 4))
-        ttk.Label(controls, text="기준 시점").pack(side="left")
+        gap = round(14 * s)
+        controls = Card(self, padding=(18, 12))
+        controls.pack(fill="x")
+        ttk.Label(controls, text="기준 시점", style="CardStrong.TLabel").pack(side="left")
         self.base_var = tk.StringVar()
         self.base_box = ttk.Combobox(controls, textvariable=self.base_var, state="disabled",
                                      width=30, values=())
-        self.base_box.pack(side="left", padx=(8, 22))
+        self.base_box.pack(side="left", padx=(round(10 * s), round(28 * s)))
         self.base_box.bind("<<ComboboxSelected>>", lambda _e: self.run())
-        ttk.Label(controls, text="포지션").pack(side="left")
-        seg = ttk.Frame(controls)
-        seg.pack(side="left", padx=(8, 0))
+        ttk.Label(controls, text="포지션", style="CardStrong.TLabel").pack(side="left")
+        seg = ttk.Frame(controls, style="Surface.TFrame")
+        seg.pack(side="left", padx=(round(10 * s), 0))
         self.pos = tk.StringVar(value="FW")
         self.pos_buttons = {}
         for text, code in logic.PROSPECT_POSITIONS:
-            btn = ttk.Button(seg, text=text, command=lambda c=code: self.set_pos(c))
-            btn.pack(side="left")
+            btn = ActionButton(seg, text, command=lambda c=code: self.set_pos(c), kind="SegOff")
+            btn.pack(side="left", padx=(0, round(6 * s)))
             self.pos_buttons[code] = btn
         self.style_pos()
-        self.info = ttk.Label(controls, text="", style="Muted.TLabel")
-        self.info.pack(side="right")
 
         body = ttk.Frame(self)
-        body.pack(fill="both", expand=True, padx=14, pady=(4, 12))
-        detail_w = round(390 * s)
+        body.pack(fill="both", expand=True, pady=(gap, 0))
+        detail_w = round(360 * s)
         # --- 오른쪽: 추천 이유 ----------------------------------------------------------
-        self.detail = ttk.Frame(body, style="Surface.TFrame", width=detail_w)
-        self.detail.pack(side="right", fill="y", padx=(14, 0))
+        self.detail = Card(body, padding=(18, 16), width=detail_w)
+        self.detail.pack(side="right", fill="y", padx=(gap, 0))
         self.detail.pack_propagate(False)
-        self._build_detail(self.detail, detail_w)
+        self._build_detail(self.detail, detail_w - round(36 * s))
 
         # --- 왼쪽: 결과 표 ---------------------------------------------------------------
-        left = ttk.Frame(body)
+        left = Card(body, padding=(18, 16))
         left.pack(side="left", fill="both", expand=True)
+        head = left.header(f"추천 상위 {TOP_N}명")
+        self.info = left.count_label
+        PrimaryButton(head, "커리어 보기", command=self.open_selected).pack(side="right")
+        self.note = ttk.Label(left, text="", style="CardMuted.TLabel")   # 표가 줄어도 보이게 먼저 아래에 붙인다
+        self.note.pack(side="bottom", anchor="w", pady=(round(8 * s), 0))
         columns = (
             ("rank", "순위", 38), ("name", "이름", 126, True), ("age", "나이", 36), ("club", "구단", 116, True),
-            ("min", "리그 출전", 70), ("value", "기준 시점 가치", 92), ("s2", S2_HEADING, 150),
+            ("min", "리그 출전", 64), ("value", "기준 시점 가치", 84), ("s2", S2_HEADING, 150),
             ("s3", "기대 가치 대비", 84), ("peak", "사후 3년 최고", 88), ("mult", "사후 배수", 64),
         )
-        self.tree = make_tree(left, columns, height=TOP_N, left=("name", "club"), pad=(0, 0))
-        self.tree.column("rank", anchor="center")
-        self.tree.heading("rank", anchor="center")
+        self.tree = make_tree(left, columns, height=TOP_N, left=("name", "club"), center=("rank",), pad=(0, 0))
         self.all_columns = tuple(c[0] for c in columns)
         self.base_widths = {c[0]: round(c[2] * s) for c in columns}
         for col in ("name", "club"):         # 사후 열이 붙어도 이름·구단이 사라지지 않게
@@ -92,53 +90,45 @@ class ProspectsView(ttk.Frame):
         self.tree.bind("<Double-1>", self.on_double)
         self.tree.bind("<Return>", lambda _e: self.open_selected())
         self.empty = ttk.Label(self.tree, text=logic.PROSPECTS_EMPTY, style="Empty.TLabel")
-        foot = ttk.Frame(left)
-        foot.pack(fill="x", pady=(6, 0))
-        self.note = ttk.Label(foot, text="", style="Muted.TLabel")
-        self.note.pack(side="left")
-        ttk.Button(foot, text="커리어 보기", style="Primary.TButton", command=self.open_selected).pack(side="right")
         self.show_hindsight(False)
 
-    # --- 오른쪽 패널 ------------------------------------------------------------------
-    def _build_detail(self, frame, width):
-        s = self.scale
-        wrap = width - round(28 * s)
-        pad = {"padx": round(14 * s)}
-        ttk.Label(frame, text="추천 이유", style="Section.TLabel", background=theme.PITCH_LINE).pack(
-            anchor="w", pady=(round(12 * s), 0), **pad)
-        self.d_name = ttk.Label(frame, text="선수를 고르면 이유가 나옵니다.", background=theme.PITCH_LINE,
-                                font=self.app.fonts.semibold(11), wraplength=wrap)
-        self.d_name.pack(anchor="w", pady=(2, 0), **pad)
-        self.d_summary = ttk.Label(frame, text="", background=theme.PITCH_LINE, wraplength=wrap, justify="left")
-        self.d_summary.pack(anchor="w", pady=(4, 6), **pad)
+    def header_text(self):
+        return logic.PROSPECTS_TITLE, logic.PROSPECTS_INTRO
 
-        ttk.Label(frame, text="코호트 안 위치 (백분위)", font=self.app.fonts.semibold(9),
-                  background=theme.PITCH_LINE, foreground=theme.MUTED).pack(anchor="w", **pad)
+    # --- 오른쪽 패널 ------------------------------------------------------------------
+    def _build_detail(self, frame, wrap):
+        s = self.scale
+        ttk.Label(frame, text="추천 이유", style="CardTitle.TLabel").pack(anchor="w")
+        self.d_name = ttk.Label(frame, text="선수를 고르면 이유가 나옵니다.", style="Card.TLabel",
+                                font=self.app.fonts.semibold(12), wraplength=wrap)
+        self.d_name.pack(anchor="w", pady=(round(8 * s), 0))
+        self.d_summary = ttk.Label(frame, text="", style="Card.TLabel", wraplength=wrap, justify="left")
+        self.d_summary.pack(anchor="w", pady=(round(4 * s), round(12 * s)))
+
+        ttk.Label(frame, text="코호트 안 위치 (백분위)", style="CardStrong.TLabel").pack(anchor="w")
         line = self.app.tree_font.metrics("linespace")
-        self.row_h = round(line * 1.35)
+        self.row_h = round(line * 1.45)
         self.label_w = round(76 * s)
         self.bar_w, self.bar_h = round(BAR_W * s), max(6, round(BAR_H * s))
-        self.bars = tk.Canvas(frame, height=self.row_h * len(logic.BLOCK_LABELS) + 2, background=theme.PITCH_LINE,
+        self.bars = tk.Canvas(frame, height=self.row_h * len(logic.BLOCK_LABELS) + 2, background=theme.CARD,
                               highlightthickness=0, width=wrap)
-        self.bars.pack(anchor="w", pady=(2, 0), **pad)
+        self.bars.pack(anchor="w", pady=(round(4 * s), 0))
         ttk.Label(frame, text="이 막대는 설명용입니다(S1). 순위는 아래 두 값(비슷한 선수 상승, 기대 가치 대비)으로 "
-                  "정합니다.", style="Muted.TLabel", background=theme.PITCH_LINE, wraplength=wrap,
-                  justify="left").pack(anchor="w", pady=(2, 10), **pad)
+                  "정합니다.", style="CardMuted.TLabel", wraplength=wrap, justify="left").pack(
+            anchor="w", pady=(round(4 * s), round(14 * s)))
 
-        ttk.Label(frame, text="비슷한 과거 선수 (가까운 5명)", font=self.app.fonts.semibold(9),
-                  background=theme.PITCH_LINE, foreground=theme.MUTED).pack(anchor="w", **pad)
+        ttk.Label(frame, text="비슷한 과거 선수 (가까운 5명)", style="CardStrong.TLabel").pack(anchor="w")
         box = ttk.Frame(frame, style="Surface.TFrame")
-        box.pack(fill="x", **pad)
+        box.pack(fill="x", pady=(round(4 * s), 0))
         self.nb_tree = make_tree(
-            box, (("name", "이름", 150, True), ("base", "기준 시점", 72), ("age", "나이", 30),
+            box, (("name", "이름", 150, True), ("base", "기준 시점", 72), ("age", "나이", 38),
                   ("value", "당시 가치", 60), ("mult", "3년 뒤", 46)),
-            height=5, left=("name", "base"), pad=(0, 2))
+            height=5, left=("name", "base"), pad=(0, 0))
         for bar in self.nb_tree.master.grid_slaves(column=1):     # 늘 5줄이라 세로 막대가 필요 없다
             bar.grid_remove()
         self.nb_tree.tag_configure("zebra1", background=theme.ZEBRA)
-        self.nb_note = ttk.Label(frame, text="", style="Muted.TLabel", background=theme.PITCH_LINE,
-                                 wraplength=wrap, justify="left")
-        self.nb_note.pack(anchor="w", pady=(4, 10), **pad)
+        self.nb_note = ttk.Label(frame, text="", style="CardMuted.TLabel", wraplength=wrap, justify="left")
+        self.nb_note.pack(anchor="w", pady=(round(6 * s), 0))
 
     def draw_bars(self, blocks: dict | None):
         c = self.bars
@@ -149,14 +139,14 @@ class ProspectsView(ttk.Frame):
         for i, (key, label) in enumerate(logic.BLOCK_LABELS):
             y = i * self.row_h + self.row_h / 2
             c.create_text(0, y, text=label, anchor="w", font=font, fill=theme.INK)
-            c.create_rectangle(x0, y - self.bar_h / 2, x0 + self.bar_w, y + self.bar_h / 2, fill=theme.PAPER,
-                               outline=theme.RULE)
+            c.create_rectangle(x0, y - self.bar_h / 2, x0 + self.bar_w, y + self.bar_h / 2, fill=theme.HOVER,
+                               outline="")
             if blocks is None:
                 continue
             v = max(0.0, min(1.0, float(blocks.get(key, 0.5))))
             if v > 0:
                 c.create_rectangle(x0, y - self.bar_h / 2, x0 + self.bar_w * v, y + self.bar_h / 2,
-                                   fill=theme.TURF_2, outline="")
+                                   fill=theme.PRIMARY, outline="")
             c.create_text(x0 + self.bar_w + round(8 * self.scale), y, text=logic.percent_text(v), anchor="w",
                           font=num, fill=theme.MUTED)
 

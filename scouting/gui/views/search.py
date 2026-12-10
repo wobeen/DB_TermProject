@@ -1,3 +1,9 @@
+"""선수 검색 화면: 큰 검색 칸 + 필터 칩, '선수 목록 N명' 카드, 선택한 선수의 프로필 카드, 주요 포지션·시즌 기록.
+
+필터 칩(리그·포지션·국적·나이)을 누르면 그 조건을 고르는 패널이 칩 줄 아래에 펼쳐진다 (같은 칩을 다시 누르면 접힌다).
+GUI 에는 SQL 이 없다. 검색·프로필 자료는 scouting.services.players 가 작업 스레드의 연결에서 돌려준다.
+"""
+
 from __future__ import annotations
 
 import tkinter as tk
@@ -6,9 +12,15 @@ from tkinter import ttk
 from scouting.services import players
 from .. import logic, theme
 from ..common import clear_tree, make_tree
+from ..components import (ActionButton, Card, CheckChip, Chip, MiniPitch, PrimaryButton, SearchField, avatar_photo,
+                          divider, scale_of)
 from ..widgets import Autocomplete, PitchPicker
+from .charts import SeasonBarsChart
+from .detail import DetailPanel
 
 PAGE_SIZE = 20
+DETAIL_DELAY_MS = 120          # 방향키로 행을 훑을 때 프로필을 매번 읽지 않게
+COMPACT_TABLE_WIDTH = 760      # 논리 px: 선수 목록 표가 이보다 좁으면 국적·최고 가치 열을 접는다
 
 
 class InlineError(ValueError):
@@ -19,150 +31,280 @@ class SearchView(ttk.Frame):
     def __init__(self, app, parent):
         super().__init__(parent)
         self.app = app
+        s = self.scale = scale_of(parent)
         self.page = 0
         self.total = 0
         self.last_filters: dict | None = None
         self.pending = False
+        self.rows: dict[int, dict] = {}            # 보이는 행의 검색 결과 (관심 선수에 담을 값)
+        self.detail_after = None
+        self.detail_wanted: int | None = None
+        self.open_panel: str | None = None
+        gap = round(16 * s)
 
-        rail = ttk.Frame(self, style="Rail.TFrame", width=round(250 * app.dpi / 96.0))
-        rail.pack(side="left", fill="y")
-        rail.pack_propagate(False)
-        ttk.Label(rail, text="검색 조건", style="RailTitle.TLabel").pack(anchor="w", padx=14, pady=(14, 2))
         self.name = tk.StringVar()
         self.formation = tk.StringVar(value=logic.NO_FORMATION)
         self.nat = tk.StringVar()
         self.club = tk.StringVar()
         self.min_age = tk.StringVar()
         self.max_age = tk.StringVar()
+        self.u23 = tk.BooleanVar(value=False)
         self.entries = []
 
-        def label(text, pady=(8, 2)):
-            ttk.Label(rail, text=text, style="Rail.TLabel").pack(anchor="w", padx=14, pady=pady)
+        self.columnconfigure(0, weight=62, uniform="cols")
+        self.columnconfigure(1, weight=38, uniform="cols")
+        self.rowconfigure(3, weight=1)
 
-        # 이름: 두 글자부터 연관검색어, 고르면 바로 그 선수의 커리어
-        label("이름")
-        self.name_entry = ttk.Entry(rail, textvariable=self.name)
-        self.name_entry.pack(fill="x", padx=14)
+        # --- 검색 줄: 이름(선수·구단 연관검색어) + 검색 단추 --------------------------------------
+        bar = ttk.Frame(self)
+        bar.grid(row=0, column=0, sticky="ew")
+        self.field = SearchField(bar, self.name, placeholder=logic.SEARCH_PLACEHOLDER, font=(app.fonts.ko, 12),
+                                 pady=9)
+        self.field.pack(side="left", fill="x", expand=True)
+        self.name_entry = self.field.entry
         self.name_auto = Autocomplete(
-            self.name_entry, app, min_chars=2, render=logic.suggestion_row,
+            self.name_entry, app, min_chars=2, render=logic.suggestion_row, anchor=self.field,
             job=lambda text: (lambda conn: players.suggest_players(conn, text, limit=8)),
             on_accept=self.accept_player)
         self.entries.append(self.name_entry)
+        self.search_btn = PrimaryButton(bar, "검색", command=lambda: self.search(0), on=theme.PAGE,
+                                        padding=(round(30 * s), round(10 * s)))
+        self.search_btn.pack(side="left", fill="y", padx=(round(12 * s), 0))
 
-        # 포메이션 -> 자리 고르기
-        label("포메이션")
-        self.formation_box = ttk.Combobox(rail, textvariable=self.formation, state="readonly",
+        # --- 필터 칩 줄 ---------------------------------------------------------------------
+        chips = ttk.Frame(self)
+        chips.grid(row=1, column=0, columnspan=2, sticky="w", pady=(round(12 * s), 0))
+        self.chips = {}
+        for key in ("league", "position", "nat", "age"):
+            chip = Chip(chips, "", command=lambda k=key: self.toggle_panel(k))
+            chip.pack(side="left", padx=(0, round(10 * s)))
+            self.chips[key] = chip
+        self.u23_chip = CheckChip(chips, f"{logic.U23_AGE}세 이하", self.u23, command=self.on_u23)
+        self.u23_chip.pack(side="left")
+        divider(chips, height=22).pack(side="left", padx=round(16 * s))
+        self.reset_btn = ActionButton(chips, "필터 초기화", command=self.reset, kind="Link", on=theme.PAGE,
+                                      icon_name="refresh", icon_size=16)
+        self.reset_btn.pack(side="left")
+
+        # --- 필터 패널 (칩을 누르면 펼쳐진다) ------------------------------------------------------
+        self.panel = Card(self, padding=(18, 14))
+        self.panel_frames = {key: ttk.Frame(self.panel, style="Surface.TFrame") for key in self.chips}
+        close = ActionButton(self.panel, "접기", command=lambda: self.toggle_panel(None), kind="Ghost")
+        close.place(relx=1, x=0, y=0, anchor="ne")
+        self._build_league(self.panel_frames["league"])
+        self._build_position(self.panel_frames["position"])
+        self._build_nationality(self.panel_frames["nat"])
+        self._build_age(self.panel_frames["age"])
+        for widget in self.entries:      # 연관검색어 Enter 처리 뒤에 일반 검색이 이어지도록 add="+"
+            widget.bind("<Return>", lambda _e: self.search(0), add="+")
+        for var in (self.nat, self.min_age, self.max_age):
+            var.trace_add("write", lambda *_: self.refresh_chips())
+        self.max_age.trace_add("write", lambda *_: self.u23.set(self.max_age.get().strip() == str(logic.U23_AGE)))
+
+        # --- 선수 목록 카드 -------------------------------------------------------------------
+        results = Card(self, padding=(18, 16))
+        results.grid(row=3, column=0, sticky="nsew", pady=(gap, 0))
+        head = results.header("선수 목록")
+        self.count = results.count_label
+        self.next = ActionButton(head, command=lambda: self.search(self.page + 1, use_last=True), kind="Ghost",
+                                 icon_name="chevron_right", icon_size=16, state="disabled")
+        self.next.pack(side="right")
+        self.pager = ttk.Label(head, text="", style="CardMuted.TLabel")
+        self.pager.pack(side="right", padx=round(4 * s))
+        self.prev = ActionButton(head, command=lambda: self.search(self.page - 1, use_last=True), kind="Ghost",
+                                 icon_name="chevron_left", icon_size=16, state="disabled")
+        self.prev.pack(side="right")
+        self.forward_btn = ActionButton(head, "방금 본 커리어", command=lambda: app.show_career(), kind="Link")
+        self.forward_btn.pack(side="right", padx=(0, round(12 * s)))
+        columns = (
+            ("name", "선수", 150, True), ("pos", "포지션", 104), ("nat", "국적", 104, True),
+            ("age", "나이", 46), ("club", "소속", 150, True), ("tenure", "재직 기간", 290),
+            ("value", "시장가치", 78), ("peak", "최고 가치", 78), ("star", "관심", 46),
+        )
+        self.tree = make_tree(results, columns, height=8, left=("name", "pos", "nat", "club", "tenure"),
+                              center=("age", "star"), tree_column=("", 50), style="Players.Treeview", pad=(0, 0))
+        self.all_columns = ("name", "pos", "club", "tenure", "nat", "age", "value", "peak", "star")
+        for col in ("name", "club"):         # 재직 기간 열이 붙어도 이름·소속이 읽히게
+            self.tree.column(col, minwidth=round(120 * s))
+        self.base_widths = {c[0]: round(c[2] * s) for c in columns}
+        self.tenure_visible = self.compact = False
+        self.show_tenure(False)
+        self.tree.bind("<Configure>", self.on_tree_resize, add="+")
+        self.tree.tag_configure("zebra1", background=theme.ZEBRA)
+        self.tree.bind("<<TreeviewSelect>>", lambda _e: self.on_select())
+        self.tree.bind("<Double-1>", lambda _e: self.open_selected())
+        self.tree.bind("<Return>", lambda _e: self.open_selected())
+        self.tree.bind("<Button-1>", self.on_click, add="+")
+        self.menu = tk.Menu(self.tree, tearoff=0, font=app.fonts.spec("body"), background=theme.CARD,
+                            foreground=theme.INK, activebackground=theme.PRIMARY_FILL, activeforeground=theme.INK)
+        self.menu.add_command(label="커리어 보기", command=self.open_selected)
+        self.menu.add_command(label="비교에 추가", command=self.add_selected_to_compare)
+        self.menu.add_command(label="관심 선수 추가/해제", command=self.toggle_selected_favourite)
+        self.tree.bind("<Button-3>", self.on_context_menu)
+        self.empty = ttk.Label(self.tree, text=logic.DESCRIPTION, style="Empty.TLabel", wraplength=round(420 * s),
+                               justify="center")
+        self.empty.place(relx=0.5, rely=0.4, anchor="center")
+
+        # --- 아래: 주요 포지션 / 시즌 기록 ---------------------------------------------------------
+        lower = ttk.Frame(self)
+        lower.grid(row=4, column=0, sticky="nsew", pady=(gap, 0))
+        lower.columnconfigure(0, weight=4, uniform="lower")
+        lower.columnconfigure(1, weight=6, uniform="lower")
+        pitch_card = Card(lower, padding=(18, 14))
+        pitch_card.grid(row=0, column=0, sticky="nsew", padx=(0, gap))
+        pitch_head = pitch_card.header("주요 포지션", pady=6)
+        self.pitch_note = ttk.Label(pitch_head, text="", style="CardMuted.TLabel")
+        self.pitch_note.pack(side="right")
+        self.pitch = MiniPitch(pitch_card, font=(app.fonts.num, 10, "bold"), height=150)
+        self.pitch.pack(fill="both", expand=True)
+        bars_card = Card(lower, padding=(18, 14))
+        bars_card.grid(row=0, column=1, sticky="nsew")
+        bars_head = bars_card.header("시즌 기록", pady=2)
+        for text, color in (("도움", theme.SECONDARY), ("득점", theme.PRIMARY)):
+            ttk.Label(bars_head, text=text, style="CardMuted.TLabel").pack(side="right", padx=(0, round(10 * s)))
+            ttk.Label(bars_head, text="■", style="Card.TLabel", foreground=color).pack(side="right",
+                                                                                      padx=(0, round(4 * s)))
+        self.bars = SeasonBarsChart(bars_card, app, height=round(150 * s))
+        self.bars.widget.pack(fill="both", expand=True)
+
+        # --- 오른쪽: 프로필 카드 ----------------------------------------------------------------
+        self.detail = DetailPanel(self, app, on_career=self.open_selected, on_compare=self.add_selected_to_compare)
+        self.detail.grid(row=2, column=1, rowspan=3, sticky="nsew", padx=(gap, 0), pady=(gap, 0))
+        self.compare_btn = self.detail.compare_btn
+        self.career_btn = self.detail.career_btn
+        app.favourite_listeners.append(self.refresh_stars)
+        self.refresh_chips()
+
+    # --- 필터 패널 ---------------------------------------------------------------------------
+    def _label(self, parent, text, **grid):
+        ttk.Label(parent, text=text, style="CardMuted.TLabel").grid(sticky="w", pady=(0, round(4 * self.scale)),
+                                                                    **grid)
+
+    def _build_league(self, frame):
+        """거쳐 간 구단: 리그를 고른 뒤 구단을 고르거나, 구단 이름으로 찾는다. 직접 고른 구단이 이름 검색보다 우선한다."""
+        s = self.scale
+        pad = (0, round(18 * s))
+        self._label(frame, "리그 (거쳐 간 구단)", row=0, column=0)
+        self.league = tk.StringVar(value=logic.LEAGUE_ALL)
+        self.league_items = logic.league_options(self.app.leagues)
+        self.league_box = ttk.Combobox(frame, textvariable=self.league, state="readonly", width=32,
+                                       values=[label_ for label_, _ in self.league_items])
+        self.league_box.grid(row=1, column=0, sticky="w", padx=pad)
+        self.league_box.bind("<<ComboboxSelected>>", lambda _e: self.on_league())
+        self.club_cache: dict[str, list[dict]] = {}
+        self.club_items: list[tuple[str, int | None]] = [(logic.CLUB_ALL, None)]
+        self._label(frame, "구단", row=0, column=1)
+        self.club_pick = tk.StringVar(value=logic.CLUB_ALL)
+        self.club_box = ttk.Combobox(frame, textvariable=self.club_pick, state="disabled", width=26,
+                                     values=[logic.CLUB_ALL])
+        self.club_box.grid(row=1, column=1, sticky="w", padx=pad)
+        self.club_box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_club_note())
+        self._label(frame, "구단 이름으로 찾기", row=0, column=2)
+        self.club_field = SearchField(frame, self.club, placeholder="예: Liverpool", on=theme.CARD, width=18, pady=4)
+        self.club_field.grid(row=1, column=2, sticky="w")
+        self.club_entry = self.club_field.entry
+        self.club_auto = Autocomplete(
+            self.club_entry, self.app, min_chars=2, render=lambda item: item["name"], anchor=self.club_field,
+            job=lambda text: (lambda conn: players.suggest_clubs(conn, text, limit=8)),
+            on_accept=lambda item: self.club.set(item["name"]))
+        self.entries.append(self.club_entry)
+        self.club_note = ttk.Label(frame, text="", style="CardMuted.TLabel")
+        self.club_note.grid(row=2, column=0, columnspan=3, sticky="w", pady=(round(8 * s), 0))
+        self.club.trace_add("write", lambda *_: self.refresh_club_note())
+        self.refresh_club_note()
+
+    def _build_position(self, frame):
+        """포메이션 -> 자리 고르기 (선수 등록 주 포지션 기준)."""
+        s = self.scale
+        side = ttk.Frame(frame, style="Surface.TFrame")
+        side.pack(side="left", anchor="n", padx=(0, round(24 * s)))
+        ttk.Label(side, text="포메이션", style="CardMuted.TLabel").pack(anchor="w", pady=(0, round(4 * s)))
+        self.formation_box = ttk.Combobox(side, textvariable=self.formation, state="readonly", width=14,
                                           values=(logic.NO_FORMATION, *logic.FORMATIONS))
-        self.formation_box.pack(fill="x", padx=14)
+        self.formation_box.pack(anchor="w")
         self.formation_box.bind("<<ComboboxSelected>>", lambda _e: self.on_formation())
-        self.picker = PitchPicker(rail, app, on_change=self.refresh_picked)
-        self.picker.pack(padx=14, pady=(6, 0), anchor="w")
-        picked = ttk.Frame(rail, style="Rail.TFrame")
-        picked.pack(fill="x", padx=14, pady=(2, 0))
-        self.picked_label = ttk.Label(picked, text="", style="Rail.TLabel")
-        self.picked_label.pack(side="left")
-        self.clear_btn = ttk.Button(picked, text="지우기", style="Rail.TButton", width=6,
-                                    command=self.picker.clear)
-        self.clear_btn.pack(side="right")
-        ttk.Label(rail, text="선수 등록 주 포지션 기준", style="RailNote.TLabel").pack(anchor="w", padx=14)
+        self.picked_label = ttk.Label(side, text="", style="CardStrong.TLabel")
+        self.picked_label.pack(anchor="w", pady=(round(14 * s), round(6 * s)))
+        self.clear_btn = ActionButton(side, "지우기", command=lambda: self.picker.clear())
+        self.clear_btn.pack(anchor="w")
+        ttk.Label(side, text="선수 등록 주 포지션 기준.\n점을 눌러 여러 자리를 고릅니다.", style="CardMuted.TLabel",
+                  justify="left").pack(anchor="w", pady=(round(14 * s), 0))
+        self.picker = PitchPicker(frame, self.app, on_change=self.refresh_picked, width=230)
+        self.picker.pack(side="left")
         self.refresh_picked()
 
-        # 국적: 목록에서만 고른다 (한글 별칭도 찾는다)
-        label("국적")
-        self.nat_entry = ttk.Entry(rail, textvariable=self.nat)
-        self.nat_entry.pack(fill="x", padx=14)
-        self.nat_error = ttk.Label(rail, text=logic.NATIONALITY_ERROR, style="RailError.TLabel")
+    def _build_nationality(self, frame):
+        """국적: 목록에서만 고른다 (한글 별칭도 찾는다)."""
+        s = self.scale
+        ttk.Label(frame, text="국적 (영문 또는 한글, 목록에서 고르기)", style="CardMuted.TLabel").pack(
+            anchor="w", pady=(0, round(4 * s)))
+        self.nat_field = SearchField(frame, self.nat, placeholder="예: 한국, Spain", on=theme.CARD, width=28, pady=4)
+        self.nat_field.pack(anchor="w")
+        self.nat_entry = self.nat_field.entry
+        self.nat_error = ttk.Label(frame, text=logic.NATIONALITY_ERROR, style="CardError.TLabel")
         self.nat_auto = Autocomplete(
-            self.nat_entry, app, min_chars=1, render=str,
-            local=lambda text: logic.suggest_nationalities(text, app.nationalities),
+            self.nat_entry, self.app, min_chars=1, render=str, anchor=self.nat_field,
+            local=lambda text: logic.suggest_nationalities(text, self.app.nationalities),
             on_accept=self.accept_nationality)
         self.nat.trace_add("write", lambda *_: self.nat_error.pack_forget())
         self.entries.append(self.nat_entry)
 
-        # 거쳐 간 구단: 리그를 고른 뒤 구단을 고르거나, 구단 이름으로 찾는다. 직접 고른 구단이 이름 검색보다 우선한다.
-        label("거쳐 간 구단: 리그")
-        self.league = tk.StringVar(value=logic.LEAGUE_ALL)
-        self.league_items = logic.league_options(app.leagues)
-        self.league_box = ttk.Combobox(rail, textvariable=self.league, state="readonly",
-                                       values=[label_ for label_, _ in self.league_items])
-        self.league_box.pack(fill="x", padx=14)
-        self.league_box.bind("<<ComboboxSelected>>", lambda _e: self.on_league())
-        self.club_cache: dict[str, list[dict]] = {}
-        self.club_items: list[tuple[str, int | None]] = [(logic.CLUB_ALL, None)]
-        label("구단", pady=(6, 2))
-        self.club_pick = tk.StringVar(value=logic.CLUB_ALL)
-        self.club_box = ttk.Combobox(rail, textvariable=self.club_pick, state="disabled", values=[logic.CLUB_ALL])
-        self.club_box.pack(fill="x", padx=14)
-        self.club_box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_club_note())
-        label("구단 이름으로 찾기", pady=(6, 2))
-        self.club_entry = ttk.Entry(rail, textvariable=self.club)
-        self.club_entry.pack(fill="x", padx=14)
-        self.club_auto = Autocomplete(
-            self.club_entry, app, min_chars=2, render=lambda item: item["name"],
-            job=lambda text: (lambda conn: players.suggest_clubs(conn, text, limit=8)),
-            on_accept=lambda item: self.club.set(item["name"]))
-        self.entries.append(self.club_entry)
-        self.club_note = ttk.Label(rail, text="", style="RailNote.TLabel")
-        self.club_note.pack(anchor="w", padx=14)
-        self.club.trace_add("write", lambda *_: self.refresh_club_note())
-        self.refresh_club_note()
-
-        label("나이 범위 (기준일 만 나이)")
-        ages = ttk.Frame(rail, style="Rail.TFrame")
-        ages.pack(fill="x", padx=14)
+    def _build_age(self, frame):
+        s = self.scale
+        ttk.Label(frame, text="나이 범위 (기준일 만 나이)", style="CardMuted.TLabel").pack(anchor="w",
+                                                                                 pady=(0, round(4 * s)))
+        ages = ttk.Frame(frame, style="Surface.TFrame")
+        ages.pack(anchor="w")
         low = ttk.Entry(ages, textvariable=self.min_age, width=5)
         low.pack(side="left")
-        ttk.Label(ages, text="부터", style="Rail.TLabel").pack(side="left", padx=4)
+        ttk.Label(ages, text="세부터", style="Card.TLabel").pack(side="left", padx=round(6 * s))
         high = ttk.Entry(ages, textvariable=self.max_age, width=5)
         high.pack(side="left")
-        ttk.Label(ages, text="까지", style="Rail.TLabel").pack(side="left", padx=4)
+        ttk.Label(ages, text="세까지", style="Card.TLabel").pack(side="left", padx=round(6 * s))
+        ttk.Label(frame, text=f"'{logic.U23_AGE}세 이하' 칩은 최대 나이를 {logic.U23_AGE}로 맞춥니다.",
+                  style="CardMuted.TLabel").pack(anchor="w", pady=(round(8 * s), 0))
         self.entries += [low, high]
-        self.search_btn = ttk.Button(rail, text="검색", style="RailPrimary.TButton",
-                                     command=lambda: self.search(0))
-        self.search_btn.pack(fill="x", padx=14, pady=(14, 4))
-        ttk.Button(rail, text="초기화", style="Rail.TButton", command=self.reset).pack(fill="x", padx=14)
-        for widget in self.entries:      # 연관검색어 Enter 처리 뒤에 일반 검색이 이어지도록 add="+"
-            widget.bind("<Return>", lambda _e: self.search(0), add="+")
 
-        right = ttk.Frame(self)
-        right.pack(side="left", fill="both", expand=True, padx=(14, 14), pady=12)
-        top = ttk.Frame(right)
-        top.pack(fill="x")
-        self.count = ttk.Label(top, text=logic.DESCRIPTION, style="Muted.TLabel")
-        self.count.pack(side="left")
-        self.pager = ttk.Label(top, text="", style="Muted.TLabel")
-        self.pager.pack(side="right")
-        columns = (
-            ("name", "이름", 120, True), ("pos", "포지션", 76), ("nat", "국적", 84, True),
-            ("age", "나이", 44), ("club", "현재 구단", 150, True), ("tenure", "재직 기간", 300),
-            ("value", "현재 가치", 70), ("peak", "최고 가치", 70),
-        )
-        self.tree = make_tree(right, columns, height=18, left=("name", "pos", "nat", "club", "tenure"))
-        self.all_columns = tuple(c[0] for c in columns)
-        self.base_widths = {c[0]: round(c[2] * app.dpi / 96.0) for c in columns}
-        self.show_tenure(False)
-        self.tree.tag_configure("zebra1", background=theme.ZEBRA)
-        self.tree.bind("<Double-1>", lambda _e: self.open_selected())
-        self.tree.bind("<Return>", lambda _e: self.open_selected())
-        self.menu = tk.Menu(self.tree, tearoff=0, font=app.fonts.spec("body"), background=theme.PITCH_LINE,
-                            foreground=theme.INK, activebackground=theme.CARD_YELLOW, activeforeground=theme.INK)
-        self.menu.add_command(label="커리어 보기", command=self.open_selected)
-        self.menu.add_command(label="비교에 추가", command=self.add_selected_to_compare)
-        self.tree.bind("<Button-3>", self.on_context_menu)
-        self.empty = ttk.Label(self.tree, text=logic.EMPTY_SEARCH, style="Empty.TLabel")
-        foot = ttk.Frame(right)
-        foot.pack(fill="x", pady=(6, 0))
-        ttk.Button(foot, text="커리어 보기", style="Primary.TButton", command=self.open_selected).pack(side="right")
-        self.compare_btn = ttk.Button(foot, text="비교에 추가", command=self.add_selected_to_compare)
-        self.compare_btn.pack(side="right", padx=(0, 8))
-        self.next = ttk.Button(foot, text="다음", command=lambda: self.search(self.page + 1, use_last=True),
-                               state="disabled")
-        self.next.pack(side="right", padx=8)
-        self.prev = ttk.Button(foot, text="이전", command=lambda: self.search(self.page - 1, use_last=True),
-                               state="disabled")
-        self.prev.pack(side="right")
-        self.forward_btn = ttk.Button(foot, text="방금 본 커리어", command=lambda: app.show_career())
-        self.forward_btn.pack(side="left")
+    def toggle_panel(self, key):
+        """같은 칩을 다시 누르거나 key=None 이면 접는다."""
+        self.set_panel(None if key == self.open_panel else key)
+
+    def set_panel(self, key):
+        for name, frame in self.panel_frames.items():
+            if name == key:
+                frame.pack(fill="x", padx=(0, round(60 * self.scale)))
+            else:
+                frame.pack_forget()
+        self.open_panel = key
+        if key:
+            self.panel.grid(row=2, column=0, sticky="ew", pady=(round(12 * self.scale), 0))
+        else:
+            self.panel.grid_remove()
+        self.refresh_chips()
+
+    def refresh_chips(self):
+        if not hasattr(self, "picker"):
+            return
+        mode, _ids, text = self.club_filter()
+        codes = self.picker.codes()
+        texts = {
+            "league": logic.league_chip_text(mode, league=self.league.get(), club=self.club_pick.get(),
+                                             text=text or ""),
+            "position": logic.position_chip_text(codes),
+            "nat": logic.nationality_chip_text(self.nat.get()),
+            "age": logic.age_chip_text(self.min_age.get(), self.max_age.get()),
+        }
+        active = {"league": mode is not None, "position": bool(codes), "nat": bool(self.nat.get().strip()),
+                  "age": logic.age_filter_active(self.min_age.get(), self.max_age.get())}
+        for key, chip in self.chips.items():
+            chip.configure(text=texts[key])
+            chip.set_selected(active[key] or self.open_panel == key)
+
+    def on_u23(self):
+        if self.u23.get():
+            self.max_age.set(str(logic.U23_AGE))
+        elif self.max_age.get().strip() == str(logic.U23_AGE):
+            self.max_age.set("")
 
     # --- 연관검색어 / 포메이션 --------------------------------------------------------
     def accept_player(self, item):
@@ -184,9 +326,27 @@ class SearchView(ttk.Frame):
         codes = self.picker.codes()
         self.picked_label.configure(text="선택한 포지션: " + (", ".join(codes) if codes else "없음"))
         self.clear_btn.state(["!disabled"] if codes else ["disabled"])
+        self.refresh_chips()
 
     def show_tenure(self, visible: bool):
-        cols = self.all_columns if visible else tuple(c for c in self.all_columns if c != "tenure")
+        """구단 조건이 있으면 '재직 기간'을 소속 바로 뒤에 보이고, 자리를 내주려고 국적·최고 가치 열은 접는다."""
+        self.tenure_visible = visible
+        self.layout_columns(force=True)
+
+    def on_tree_resize(self, event):
+        """표가 좁으면(작은 노트북 화면) 국적·최고 가치 열을 접는다. 둘 다 오른쪽 프로필 카드에서 보인다."""
+        compact = event.width < COMPACT_TABLE_WIDTH * self.scale
+        if compact != self.compact:
+            self.compact = compact
+            self.layout_columns()
+
+    def layout_columns(self, *, force: bool = False):
+        hidden = {"nat", "peak"} if (self.tenure_visible or self.compact) else set()
+        if not self.tenure_visible:
+            hidden.add("tenure")
+        cols = tuple(c for c in self.all_columns if c not in hidden)
+        if not force and tuple(self.tree.cget("displaycolumns")) == cols:
+            return
         self.tree.configure(displaycolumns=cols)
         for col in cols:        # 열을 보이거나 숨길 때 늘어난 너비를 처음 값으로 되돌려 남는 폭만 늘어나는 열에 나눠 준다
             self.tree.column(col, width=self.base_widths[col])
@@ -222,9 +382,13 @@ class SearchView(ttk.Frame):
         mode, _ids, text = self.club_filter()
         self.club_note.configure(text=logic.club_filter_note(
             mode, club=self.club_pick.get(), league=self.league.get(), text=text or ""))
+        self.refresh_chips()
 
     def refresh_nav(self):
-        self.forward_btn.configure(state="normal" if self.app.career.player_id else "disabled")
+        self.forward_btn.state(["!disabled"] if self.app.career.player_id else ["disabled"])
+
+    def header_text(self):
+        return logic.SEARCH_TITLE, logic.SEARCH_SUBTITLE
 
     def reset(self):
         for var in (self.name, self.nat, self.club, self.min_age, self.max_age):
@@ -232,13 +396,15 @@ class SearchView(ttk.Frame):
         self.league.set(logic.LEAGUE_ALL)
         self.on_league()
         self.set_formation("")
+        self.nat_error.pack_forget()
 
     def filters(self):
         nat = None
         if self.nat.get().strip():
             nat = logic.resolve_nationality(self.nat.get(), self.app.nationalities)
             if nat is None:
-                self.nat_error.pack(anchor="w", padx=14, pady=(3, 0), after=self.nat_entry)
+                self.set_panel("nat")
+                self.nat_error.pack(anchor="w", pady=(round(6 * self.scale), 0), after=self.nat_field)
                 raise InlineError(logic.NATIONALITY_ERROR)
             self.nat.set(nat)             # 한글 별칭으로 쓴 경우 정식 이름으로 바꿔 보여 준다
         lo = logic.parse_int(self.min_age.get(), "최소 나이", 1, 100)
@@ -294,26 +460,31 @@ class SearchView(ttk.Frame):
             if not use_last:                    # 새 검색이면 열려 있던 커리어는 더 이상 이 목록의 일부가 아니다
                 self.app.career.index = None
             clear_tree(self.tree)
+            self.rows = {row["player_id"]: row for row in rows}
             for i, row in enumerate(rows):
-                self.tree.insert("", "end", iid=str(row["player_id"]), tags=(f"zebra{i % 2}",), values=(
+                pid = row["player_id"]
+                self.tree.insert("", "end", iid=str(pid), tags=(f"zebra{i % 2}",),
+                                 image=avatar_photo(self.tree, row["name"], 30, pid), values=(
                     row["name"], logic.position_label(row["pos_group"], row["sub_position"]),
                     row["country_of_citizenship"] or "-",
-                    str("-" if row["age"] is None else row["age"]) + "  ",
-                    row["current_club_name"] or "-", logic.stint_text(tenures.get(row["player_id"], [])),
+                    "-" if row["age"] is None else str(row["age"]),
+                    row["current_club_name"] or "-", logic.stint_text(tenures.get(pid, [])),
                     logic.eur(row["latest_value_eur"]) + "  ",
                     logic.eur(row["peak_value_eur"]) + "  ",
+                    logic.STAR_ON if self.app.is_favourite(pid) else logic.STAR_OFF,
                 ))
             pages = max(1, -(-self.total // PAGE_SIZE))
-            self.count.configure(text=f"결과 {self.total:,}명")
+            self.count.configure(text=f"{self.total:,}명")
             self.pager.configure(text=f"{page + 1} / {pages} 쪽")
-            self.prev.configure(state="normal" if page else "disabled")
-            self.next.configure(state="normal" if (page + 1) * PAGE_SIZE < self.total else "disabled")
+            self.prev.state(["!disabled"] if page else ["disabled"])
+            self.next.state(["!disabled"] if (page + 1) * PAGE_SIZE < self.total else ["disabled"])
             children = self.tree.get_children()
             if children:
                 self.empty.place_forget()
                 self.select_row(0)
             else:
-                self.empty.place(relx=0.5, rely=0.3, anchor="center")
+                self.empty.configure(text=logic.EMPTY_SEARCH)
+                self.empty.place(relx=0.5, rely=0.4, anchor="center")
             if open_index is not None and children:
                 self.open_index(open_index)
 
@@ -321,6 +492,37 @@ class SearchView(ttk.Frame):
             "선수 검색", job, done, button=self.search_btn, busy="선수를 찾는 중",
             done=lambda result, t: f"선수 {result[0]:,}명을 찾았습니다 ({t:.1f}초)",
             on_error=lambda _e: setattr(self, "pending", False))
+
+    # --- 선택 / 프로필 ------------------------------------------------------------------
+    def on_select(self):
+        pid = self.selected_pid()
+        if pid is None or pid == self.detail_wanted:
+            return
+        self.detail_wanted = pid
+        if self.detail_after is not None:
+            self.after_cancel(self.detail_after)
+        self.detail_after = self.after(DETAIL_DELAY_MS, lambda: self.load_detail(pid))
+
+    def load_detail(self, pid):
+        self.detail_after = None
+        if pid != self.detail_wanted:
+            return
+
+        def job(connection):
+            return (players.player_card(connection, pid), players.valuation_history(connection, pid),
+                    players.career_seasons(connection, pid, league_only=True))
+
+        def done(data):
+            if pid != self.detail_wanted or not self.winfo_exists():   # 그 사이 다른 행을 골랐다면 버린다
+                return
+            card, valuations, league_rows = data
+            self.detail.show(card, valuations, league_rows)
+            spot = logic.pitch_spot(card) if card else None
+            self.pitch.set(spot)
+            self.pitch_note.configure(text=(card.get("sub_position") or "") if card else "")
+            self.bars.show(league_rows)
+
+        self.app.jobs.submit("선수 프로필", job, done, quiet=True)
 
     def select_row(self, row):
         iid = self.tree.get_children()[row]
@@ -357,6 +559,31 @@ class SearchView(ttk.Frame):
             self.app.error(ValueError("선수를 선택해 주세요."))
             return None
         return self.app.add_to_compare(player_id, self.tree.set(str(player_id), "name"))
+
+    # --- 관심 선수 ☆/★ -----------------------------------------------------------------
+    def toggle_favourite(self, player_id) -> bool:
+        return self.app.toggle_favourite(self.rows[int(player_id)])
+
+    def toggle_selected_favourite(self):
+        player_id = self.selected_pid()
+        if player_id is not None:
+            self.toggle_favourite(player_id)
+
+    def refresh_stars(self):
+        for iid in self.tree.get_children():
+            self.tree.set(iid, "star", logic.STAR_ON if self.app.is_favourite(iid) else logic.STAR_OFF)
+
+    def on_click(self, event):
+        """'관심' 칸을 누르면 별을 토글한다 (행 선택은 그대로 일어난다)."""
+        iid = self.tree.identify_row(event.y)
+        column = self.tree.identify_column(event.x)
+        if not iid or not column.startswith("#") or column == "#0":
+            return None
+        shown = self.tree.cget("displaycolumns")
+        index = int(column[1:]) - 1
+        if 0 <= index < len(shown) and shown[index] == "star":
+            self.toggle_favourite(iid)
+        return None
 
     def on_context_menu(self, event):
         iid = self.tree.identify_row(event.y)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import zlib
 from bisect import bisect_left
 from datetime import date, timedelta
 from typing import Iterable, Mapping
@@ -625,7 +626,7 @@ COMPARE_INTRO = ("2~4명을 골라 시장가치 흐름, 리그 기록, 나이별
                  "위 이름 칸에서 고르거나, 검색 결과·커리어 화면의 '비교에 추가'를 누릅니다.")
 COMPARE_EMPTY = COMPARE_INTRO + "\n\n비교할 선수를 2명 이상 추가하세요 (최대 4명)."
 COMPARE_ONE_MORE = COMPARE_INTRO + "\n\n1명 더 추가하면 비교가 나옵니다 (최대 4명)."
-COMPARE_EMPHASIS_NOTE = ("노란 칸: 그 행에서 가장 큰 값 (나이·이적처럼 크고 작음이 우열이 아닌 행은 표시하지 않음). "
+COMPARE_EMPHASIS_NOTE = ("파란 칸: 그 행에서 가장 큰 값 (나이·이적처럼 크고 작음이 우열이 아닌 행은 표시하지 않음). "
                          "리그 = 수록된 유럽 1부 리그.")
 AGE_AXIS, DATE_AXIS = "age", "date"
 
@@ -764,3 +765,193 @@ def compare_tooltip(name: str, point: Mapping) -> list[str]:
     age = point.get("age")
     when = point["date"] + ("" if age is None else f" · 만 {age:.1f}세")
     return [name, when, eur(point["value_eur"])]
+
+
+# --- SCOUT NOTE 셸: 사이드바, 머리말, 검색 화면 -------------------------------------------------
+BRAND = "SCOUT NOTE"
+BRAND_SUB = "축구 선수 스카우팅 데이터베이스"
+SEARCH_TITLE = "다음 가능성을 발견하세요"
+SEARCH_SUBTITLE = "데이터로 살펴보는 선수의 현재와 미래"
+SEARCH_PLACEHOLDER = "선수 이름 또는 구단 검색"
+CAREER_SUBTITLE = "이적, 시즌 기록, 시장가치로 보는 커리어"
+COMPARE_SUBTITLE = "2~4명의 시장가치 흐름과 리그 기록을 나란히 봅니다"
+FAVOURITES_TITLE = "관심 선수"
+FAVOURITES_NOTE = "이번 실행 동안만 유지됩니다"
+FAVOURITES_SUBTITLE = f"☆ 를 눌러 모은 선수 · {FAVOURITES_NOTE}"
+FAVOURITES_EMPTY = ("아직 관심 선수가 없습니다.\n검색 결과나 커리어 화면에서 ☆ 를 누르면 여기에 모입니다.\n\n"
+                    f"{FAVOURITES_NOTE}. 프로그램을 닫으면 사라지며 DB 에는 저장하지 않습니다.")
+DETAIL_EMPTY = "목록에서 선수를 고르면\n프로필이 여기에 나옵니다."
+# 사이드바 메뉴: (화면 키, 글, 아이콘)
+NAV_ITEMS = (("search", "선수 검색", "search"), ("prospects", "유망주 탐색", "bars"),
+             ("compare", COMPARE_TITLE, "swap"), ("favourites", FAVOURITES_TITLE, "star"))
+U23_AGE = 23
+STAR_ON, STAR_OFF = "★", "☆"
+FOOT_KO = {"left": "왼발", "right": "오른발", "both": "양발"}
+
+
+def nav_label(title: str, count: int) -> str:
+    """'선수 비교' -> 인원이 있으면 '선수 비교 (3)'."""
+    return f"{title} ({count})" if count else title
+
+
+def data_badge(cutoff: Mapping) -> str:
+    """머리말 오른쪽 배지: 마지막 경기일(없으면 시장가치일)의 연·월 -> '데이터 기준 2026.07'."""
+    day = cutoff.get("game") or cutoff.get("valuation")
+    return f"데이터 기준 {day[:4]}.{day[5:7]}" if day else "데이터 기준 -"
+
+
+def initials(name: str | None) -> str:
+    """아바타 글자: 'Lamine Yamal' -> 'LY', 'Rodri' -> 'R', 'Heung-min Son' -> 'HS', '손흥민' -> '손'."""
+    words = [w for w in re.split(r"[\s\-]+", (name or "").strip()) if w and w[0].isalnum()]
+    if not words:
+        return "?"
+    if len(words) == 1:
+        return words[0][0].upper()
+    return (words[0][0] + words[-1][0]).upper()
+
+
+def avatar_index(key: object, size: int) -> int:
+    """아바타 색 번호: 같은 선수는 실행할 때마다 같은 색 (Python hash 는 실행마다 달라 crc32 를 쓴다)."""
+    return zlib.crc32(str(key).encode("utf-8")) % size if size > 0 else 0
+
+
+def position_caps(card: Mapping) -> str:
+    """상세 패널의 파란 대문자 포지션: 'Right Winger' -> 'RIGHT WINGER'. 없으면 그룹/포지션."""
+    text = card.get("sub_position") or card.get("position") or POS_KO.get(card.get("pos_group"), "")
+    return text.upper() if text else "-"
+
+
+def club_nat_line(card: Mapping) -> str:
+    """'FC Barcelona  |  Spain' (모르는 쪽은 '-')."""
+    return f"{card.get('current_club_name') or '-'}  |  {card.get('country_of_citizenship') or '-'}"
+
+
+def profile_facts(card: Mapping) -> str:
+    """'나이 18세 · 신장 180cm · 주발 왼발' (모르는 값은 '-')."""
+    age = "-" if card.get("age") is None else f"{card['age']}세"
+    height = f"{card['height_cm']}cm" if card.get("height_cm") else "-"
+    return f"나이 {age}  ·  신장 {height}  ·  주발 {FOOT_KO.get(card.get('foot'), '-')}"
+
+
+def stat_tiles(rows: Iterable[Mapping]) -> dict | None:
+    """career_seasons(league_only=True) -> 가장 최근 리그 시즌의 출전/득점/도움 타일. 리그 기록이 없으면 None."""
+    subs = [r for r in rows if r.get("is_subtotal")]
+    if not subs:
+        return None
+    last = max(subs, key=lambda r: r["season"])
+    return {"season": season_label(last["season"]),
+            "tiles": [("출전", last["apps"] or 0), ("득점", last["goals"] or 0), ("도움", last["assists"] or 0)]}
+
+
+def season_bars(rows: Iterable[Mapping], last: int = 5) -> dict:
+    """시즌 기록 막대: 최근 last 시즌의 리그 득점·도움 (시즌 라벨은 '24/25')."""
+    subs = sorted((r for r in rows if r.get("is_subtotal")), key=lambda r: r["season"])[-last:]
+    return {"seasons": [short_season(r["season"]) for r in subs],
+            "goals": [r["goals"] or 0 for r in subs], "assists": [r["assists"] or 0 for r in subs]}
+
+
+def label_points(values: list, max_labels: int = 5) -> list[int]:
+    """시장가치 추이에서 값을 적을 점: 처음·마지막·최고 + 고르게 떨어진 점, 최대 max_labels 개 (오름차순 위치)."""
+    n = len(values)
+    if n <= max_labels:
+        return list(range(n))
+    keep = {0, n - 1, max(range(n), key=lambda i: (values[i], i))}
+    step = (n - 1) / (max_labels - 1)
+    for k in range(1, max_labels - 1):
+        if len(keep) >= max_labels:
+            break
+        keep.add(round(k * step))
+    return sorted(keep)
+
+
+# 가로 경기장(공격 = 오른쪽) 위 포지션 코드의 자리 (x, y: 0~1, y 는 위가 왼쪽 측면)
+PITCH_SPOTS = {
+    "GK": (0.07, 0.5), "CB": (0.2, 0.5), "LB": (0.24, 0.16), "RB": (0.24, 0.84),
+    "LWB": (0.33, 0.12), "RWB": (0.33, 0.88), "DM": (0.36, 0.5), "CM": (0.5, 0.5),
+    "LM": (0.52, 0.14), "RM": (0.52, 0.86), "AMC": (0.65, 0.5), "AML": (0.74, 0.18),
+    "AMR": (0.74, 0.82), "ST": (0.84, 0.5),
+}
+GROUP_SPOTS = {"GK": "GK", "DF": "CB", "MF": "CM", "FW": "ST"}
+
+
+def pitch_spot(card: Mapping) -> tuple[str, float, float] | None:
+    """주요 포지션 미니 경기장의 점: (코드, x, y). 세부 포지션이 없으면 그룹의 대표 자리, 둘 다 없으면 None."""
+    code = position_code(card.get("sub_position")) or GROUP_SPOTS.get(card.get("pos_group") or "")
+    if not code:
+        return None
+    return (code, *PITCH_SPOTS[code])
+
+
+FAVOURITE_KEYS = ("player_id", "name", "pos_group", "sub_position", "current_club_name", "country_of_citizenship",
+                  "age", "latest_value_eur")
+
+
+def favourite_info(row: Mapping) -> dict:
+    """검색 결과 행이나 player_card 에서 관심 선수 목록에 쓸 값만 (DB 에 쓰지 않고 메모리에만 둔다)."""
+    return {key: row.get(key) for key in FAVOURITE_KEYS}
+
+
+def toggle_favourite(favourites: Mapping, row: Mapping) -> tuple[dict, bool]:
+    """관심 선수 토글. (새 목록(추가 순서 유지), 추가했으면 True). 원래 목록은 바꾸지 않는다."""
+    pid = int(row["player_id"])
+    out = dict(favourites)
+    if pid in out:
+        del out[pid]
+        return out, False
+    out[pid] = favourite_info(row)
+    return out, True
+
+
+def favourite_row(info: Mapping, *, starred: bool = True) -> tuple:
+    """관심 선수 표 한 줄: 이름, 포지션, 소속, 국적, 나이, 시장가치, 별."""
+    age = info.get("age")
+    return (info.get("name") or "-", position_label(info.get("pos_group"), info.get("sub_position")),
+            info.get("current_club_name") or "-", info.get("country_of_citizenship") or "-",
+            "-" if age is None else str(age), eur(info.get("latest_value_eur")), STAR_ON if starred else STAR_OFF)
+
+
+# --- 필터 칩 글 -------------------------------------------------------------------------------
+def short_league(label: str) -> str:
+    """'Premier League (England)' -> 'Premier League'."""
+    return re.sub(r"\s*\([^)]*\)$", "", label or "")
+
+
+def league_chip_text(mode: str | None, *, league: str = "", club: str = "", text: str = "") -> str:
+    if mode == "club":
+        return club
+    if mode == "text":
+        return f"구단 '{text.strip()}'"
+    if mode == "league":
+        return short_league(league)
+    return "리그 전체"
+
+
+def position_chip_text(codes: list[str]) -> str:
+    if not codes:
+        return "포지션 전체"
+    return "포지션 " + ", ".join(codes[:3]) + (f" 외 {len(codes) - 3}" if len(codes) > 3 else "")
+
+
+def nationality_chip_text(nationality: str) -> str:
+    return f"국적 {nationality.strip()}" if nationality and nationality.strip() else "국적 전체"
+
+
+def age_chip_text(low: str, high: str) -> str:
+    """'나이 전체' / '18세 이상' / '18~23세' / '25세 이하'. 최대 23만 걸리면 옆의 '23세 이하' 칩이 이미 보여 주므로
+    이 칩은 '나이 범위'로 둔다 (같은 글이 두 번 나오지 않게)."""
+    low, high = (low or "").strip(), (high or "").strip()
+    if low and high:
+        return f"{low}~{high}세"
+    if low:
+        return f"{low}세 이상"
+    if high == str(U23_AGE):
+        return "나이 범위"
+    if high:
+        return f"{high}세 이하"
+    return "나이 전체"
+
+
+def age_filter_active(low: str, high: str) -> bool:
+    """나이 칩을 강조할지: '23세 이하' 칩만 켜진 경우는 그 칩이 강조되므로 제외."""
+    low, high = (low or "").strip(), (high or "").strip()
+    return bool(low or (high and high != str(U23_AGE)))
