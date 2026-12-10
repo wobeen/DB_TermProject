@@ -95,7 +95,20 @@ def er(lang="en"):
     plt.close(fig)
 
 
+# The report's design system = the GUI's matchday-kit palette (scouting/gui/theme.py).
+KIT = {"turf": "#1F4D3A", "turf2": "#2F7A57", "ink": "#1C2B24", "muted": "#58675F", "rule": "#CBD5CE",
+       "yellow": "#F2C230", "youth": "#A9C7B5"}
+KIT_RC = {"font.family": "Calibri", "text.color": KIT["ink"], "axes.labelcolor": KIT["ink"],
+          "axes.titlecolor": KIT["turf"], "axes.edgecolor": KIT["muted"], "xtick.color": KIT["muted"],
+          "ytick.color": KIT["muted"], "legend.frameon": False, "axes.titleweight": "bold"}
+
+
 def perf():
+    with plt.rc_context(KIT_RC):
+        _perf_draw()
+
+
+def _perf_draw():
     summ = list(csv.DictReader(open(ROOT / "bench/results/query_summary.csv")))
     v2 = ROOT / "bench/v2/results"
     final = json.load(open(v2 / "final_mv.json", encoding="utf-8"))["test"]["agg"]["all"]
@@ -103,7 +116,7 @@ def perf():
             json.load(open(v2 / "baselines_val_test_rerun.json", encoding="utf-8"))["test"].items()}
     fig, (a1, a2) = plt.subplots(1, 2, figsize=(7.4, 2.35), gridspec_kw={"width_ratios": [1.15, 1]})
     qs = ["Q1", "Q2", "Q3"]; cfg = ["B1", "B2", "P"]
-    colr = {"B1": "#9aa5b1", "B2": "#4c78a8", "P": "#e45756"}
+    colr = {"B1": KIT["rule"], "B2": KIT["youth"], "P": KIT["turf"]}
     for i, c in enumerate(cfg):
         vals = [float(next(r for r in summ if r["query"] == q and r["config"] == c)["median_ms"]) for q in qs]
         xs = [j + (i - 1) * 0.27 for j in range(3)]
@@ -116,13 +129,13 @@ def perf():
     a1.legend(fontsize=6, ncol=3, loc="upper right"); a1.set_title("(a) Query latency", fontsize=7.5)
     ms = [("v2\n(growth)", final), ("cheapest\nfirst", base["mv_asc"]), ("random", base["random"]),
           ("highest value\nfirst", base["mv_desc"])]
-    for i, (key, lab, col) in enumerate((("growth_rho", "Spearman ρ", "#4c78a8"), ("growth_p10", "P@10", "#f58518"))):
+    for i, (key, lab, col) in enumerate((("growth_rho", "Spearman ρ", KIT["turf"]), ("growth_p10", "P@10", KIT["yellow"]))):
         xs = [j + (i - 0.5) * 0.38 for j in range(len(ms))]
         vals = [m[1][key] for m in ms]
         a2.bar(xs, vals, 0.36, color=col, label=lab)
         for x, v in zip(xs, vals):
             a2.text(x, v + (0.008 if v >= 0 else -0.032), f"{v:.3f}", ha="center", fontsize=5.5)
-    a2.axhline(0, color="#555", lw=0.6)
+    a2.axhline(0, color=KIT["muted"], lw=0.6)
     a2.set_xticks(range(len(ms))); a2.set_xticklabels([m[0] for m in ms], fontsize=6.5)
     a2.set_ylabel("test, mean over 28 cohorts", fontsize=6.5); a2.tick_params(axis="y", labelsize=6)
     a2.set_ylim(-0.26, 0.36); a2.legend(fontsize=6, ncol=2, loc="upper right")
