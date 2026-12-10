@@ -9,8 +9,10 @@ from __future__ import annotations
 from tkinter import ttk
 
 from .. import logic, theme
-from ..components import ActionButton, Avatar, Card, PrimaryButton, StatTile, icon, scale_of
+from ..components import ActionButton, Card, PrimaryButton, StatTile, icon, scale_of
 from .charts import ValueTrendChart
+
+CHART_MIN_HEIGHT = 170        # 논리 px: 시장가치 추이 카드가 이보다 좁아지면 접는다
 
 
 class DetailPanel(Card):
@@ -23,19 +25,18 @@ class DetailPanel(Card):
 
         self.content = ttk.Frame(self, style="Surface.TFrame")
         self.content.pack(fill="both", expand=True)
-        top = ttk.Frame(self.content, style="Surface.TFrame")
-        top.pack(fill="x")
-        self.avatar = Avatar(top, size=92)
-        self.avatar.pack(side="left", anchor="n")
-        info = ttk.Frame(top, style="Surface.TFrame")
-        info.pack(side="left", fill="x", expand=True, padx=(round(16 * s), 0))
+        info = ttk.Frame(self.content, style="Surface.TFrame")
+        info.pack(fill="x")
         name_row = ttk.Frame(info, style="Surface.TFrame")
         name_row.pack(fill="x")
         self.star_btn = ActionButton(name_row, kind="Ghost", icon_name="star", icon_color=theme.MUTED,
                                      icon_size=20, command=self.toggle_star)
         self.star_btn.pack(side="right", anchor="n")
-        self.name_label = ttk.Label(name_row, text="", style="Name.TLabel", wraplength=round(260 * s))
+        self.name_label = ttk.Label(name_row, text="", style="Name.TLabel", wraplength=round(360 * s))
         self.name_label.pack(side="left", anchor="w")
+        # 사진 자리가 없으니 이름은 카드 너비를 다 쓴다 (별 단추 자리만 빼고 줄바꿈)
+        info.bind("<Configure>", lambda e: self.name_label.configure(
+            wraplength=max(round(120 * s), e.width - self.star_btn.winfo_reqwidth() - round(8 * s))), add="+")
         self.pos_label = ttk.Label(info, text="", style="PosCaps.TLabel")
         self.pos_label.pack(anchor="w", pady=(round(2 * s), 0))
         self.club_label = ttk.Label(info, text="", style="Card.TLabel", font=app.fonts.semibold(11))
@@ -64,17 +65,30 @@ class DetailPanel(Card):
         self.compare_btn = ActionButton(actions, "비교에 추가", command=on_compare)
         self.compare_btn.pack(side="left", padx=(round(10 * s), 0))
 
-        chart_card = Card(self.content, on=theme.CARD, padding=(14, 12))
+        self.fixed_rows = (info, tiles_head, tiles, actions)
+        self.chart_card = chart_card = Card(self.content, on=theme.CARD, padding=(14, 12))
         chart_card.pack(fill="both", expand=True, pady=(round(14 * s), 0))
         head = chart_card.header("시장가치 추이", pady=4)
         self.value_now = ttk.Label(head, text="", style="CardMuted.TLabel")
         self.value_now.pack(side="right")
         self.chart = ValueTrendChart(chart_card, app, height=round(180 * s))
         self.chart.widget.pack(fill="both", expand=True)
+        self.content.bind("<Configure>", lambda e: self._fit_chart(e.height), add="+")
 
         self.empty = ttk.Label(self, text=logic.DETAIL_EMPTY, style="Empty.TLabel", anchor="center", justify="center")
         self.app.favourite_listeners.append(self.refresh_star)
         self.clear()
+
+    def _fit_chart(self, height: int):
+        """창이 낮아 차트 자리가 너무 좁으면 축 글자가 겹치므로 차트 카드를 접는다 (이름·타일·단추가 먼저)."""
+        s = scale_of(self)
+        fixed = sum(w.winfo_reqheight() for w in self.fixed_rows) + round(50 * s)
+        show = height - fixed >= round(CHART_MIN_HEIGHT * s)
+        if show != bool(self.chart_card.winfo_manager()):
+            if show:
+                self.chart_card.pack(fill="both", expand=True, pady=(round(14 * s), 0))
+            else:
+                self.chart_card.pack_forget()
 
     # --- 상태 -----------------------------------------------------------------------------
     @property
@@ -93,7 +107,6 @@ class DetailPanel(Card):
             return
         self.card = card
         self.empty.place_forget()
-        self.avatar.set(card["name"], card["player_id"])
         self.name_label.configure(text=card["name"])
         self.pos_label.configure(text=logic.position_caps(card))
         self.club_label.configure(text=logic.club_nat_line(card))

@@ -40,6 +40,14 @@ class ValueTrendChart:
         self.figure, self.canvas = embed_figure(parent, height=height)
         self.widget = self.canvas.get_tk_widget()
         self.labels: list[str] = []
+        self.annotations: list = []
+        self.canvas.mpl_connect("resize_event", lambda _e: self._fit_labels())
+
+    def _fit_labels(self):
+        """낮은 창에서 차트가 작아지면 값 라벨이 서로·선과 겹치므로 숨긴다 (점과 선은 그대로)."""
+        roomy = self.figure.bbox.height >= 150 * self.scale
+        for artist in self.annotations:
+            artist.set_visible(roomy)
 
     def show(self, valuations):
         s = self.scale
@@ -48,7 +56,7 @@ class ValueTrendChart:
         ax = fig.subplots()
         theme.style_axes(ax, s)
         series = logic.valuation_series(valuations)
-        self.labels = []
+        self.labels, self.annotations = [], []
         if not series["dates"]:
             _empty(ax, "시장가치 기록 없음", s)
             self.canvas.draw_idle()
@@ -64,9 +72,11 @@ class ValueTrendChart:
         for i in picks:
             text = logic.eur(series["values"][i])
             self.labels.append(text)
-            ax.annotate(text, (xs[i], ys[i]), xytext=(0, 7 * s), textcoords="offset points", ha="center",
-                        va="bottom", fontsize=8.5 * s, color=theme.INK,
-                        fontweight="bold" if i == len(ys) - 1 else "normal", annotation_clip=False)
+            self.annotations.append(ax.annotate(
+                text, (xs[i], ys[i]), xytext=(0, 7 * s), textcoords="offset points", ha="center", va="bottom",
+                fontsize=8.5 * s, color=theme.INK, fontweight="bold" if i == len(ys) - 1 else "normal",
+                annotation_clip=False))
+        self._fit_labels()
         ax.set_ylim(0, top * 1.3)
         ax.yaxis.set_major_locator(MaxNLocator(4))
         ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: logic.eur(v * 1e6) if v else "€0"))

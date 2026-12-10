@@ -12,7 +12,7 @@ from tkinter import ttk
 from scouting.services import players
 from .. import logic, theme
 from ..common import clear_tree, make_tree
-from ..components import (ActionButton, Card, CheckChip, Chip, MiniPitch, PrimaryButton, SearchField, avatar_photo,
+from ..components import (ActionButton, Card, CheckChip, Chip, Flow, MiniPitch, PrimaryButton, SearchField,
                           divider, scale_of)
 from ..widgets import Autocomplete, PitchPicker
 from .charts import SeasonBarsChart
@@ -21,6 +21,8 @@ from .detail import DetailPanel
 PAGE_SIZE = 20
 DETAIL_DELAY_MS = 120          # 방향키로 행을 훑을 때 프로필을 매번 읽지 않게
 COMPACT_TABLE_WIDTH = 760      # 논리 px: 선수 목록 표가 이보다 좁으면 국적·최고 가치 열을 접는다
+PANEL_TITLES = {"league": "리그 · 구단", "position": "포지션", "nat": "국적", "age": "나이"}
+RESULTS_MIN_HEIGHT = 240       # 논리 px: 선수 목록 카드가 이보다 낮아지면 아래 두 카드를 접는다
 
 
 class InlineError(ValueError):
@@ -40,6 +42,7 @@ class SearchView(ttk.Frame):
         self.detail_after = None
         self.detail_wanted: int | None = None
         self.open_panel: str | None = None
+        self._fit_after = None
         gap = round(16 * s)
 
         self.name = tk.StringVar()
@@ -68,29 +71,41 @@ class SearchView(ttk.Frame):
             on_accept=self.accept_player)
         self.entries.append(self.name_entry)
         self.search_btn = PrimaryButton(bar, "검색", command=lambda: self.search(0), on=theme.PAGE,
-                                        padding=(round(30 * s), round(10 * s)))
+                                        padding=(round(24 * s), round(10 * s)))
         self.search_btn.pack(side="left", fill="y", padx=(round(12 * s), 0))
+        # '필터' 토글: 칩 줄과 열린 패널을 통째로 접고 편다 (처음에는 접혀 있다)
+        self.filter_btn = Chip(bar, "필터", command=self.toggle_filters, padding=(round(12 * s), round(10 * s)))
+        self.filter_btn.pack(side="left", fill="y", padx=(round(10 * s), 0))
 
-        # --- 필터 칩 줄 ---------------------------------------------------------------------
-        chips = ttk.Frame(self)
-        chips.grid(row=1, column=0, columnspan=2, sticky="w", pady=(round(12 * s), 0))
+        # --- 필터 칩 줄 (좁으면 다음 줄로 넘어간다) ------------------------------------------------
+        self.chip_row = Flow(self, gap=10, row_gap=8)
         self.chips = {}
         for key in ("league", "position", "nat", "age"):
-            chip = Chip(chips, "", command=lambda k=key: self.toggle_panel(k))
-            chip.pack(side="left", padx=(0, round(10 * s)))
-            self.chips[key] = chip
-        self.u23_chip = CheckChip(chips, f"{logic.U23_AGE}세 이하", self.u23, command=self.on_u23)
-        self.u23_chip.pack(side="left")
-        divider(chips, height=22).pack(side="left", padx=round(16 * s))
-        self.reset_btn = ActionButton(chips, "필터 초기화", command=self.reset, kind="Link", on=theme.PAGE,
-                                      icon_name="refresh", icon_size=16)
-        self.reset_btn.pack(side="left")
+            self.chips[key] = self.chip_row.add(Chip(self.chip_row, "", command=lambda k=key: self.toggle_panel(k)))
+        self.u23_chip = self.chip_row.add(CheckChip(self.chip_row, f"{logic.U23_AGE}세 이하", self.u23,
+                                                    command=self.on_u23))
+        self.chip_row.add(divider(self.chip_row, height=22), gap=16)
+        self.reset_btn = self.chip_row.add(ActionButton(self.chip_row, "필터 초기화", command=self.reset, kind="Link",
+                                                        on=theme.PAGE, icon_name="refresh", icon_size=16), gap=16)
+        # 접힌 상태에서 걸린 조건이 있으면 한 줄 요약
+        self.summary = ttk.Frame(self)
+        self.summary_label = ttk.Label(self.summary, text="", style="Summary.TLabel", cursor="hand2")
+        self.summary_label.pack(side="left")
+        self.summary_label.bind("<Button-1>", lambda _e: self.set_filters_open(True))
+        self.summary_reset = ActionButton(self.summary, "✕ 초기화", command=self.reset, kind="Link", on=theme.PAGE)
+        self.summary_reset.pack(side="left", padx=(round(10 * s), 0))
+        self.filters_open = False
 
-        # --- 필터 패널 (칩을 누르면 펼쳐진다) ------------------------------------------------------
-        self.panel = Card(self, padding=(18, 14))
+        # --- 필터 패널 (칩을 누르면 펼쳐진다): 머리 줄에 제목과 '접기', 아래에 입력 칸 ---------------------
+        self.panel = Card(self, padding=(18, 12))
+        panel_head = ttk.Frame(self.panel, style="Surface.TFrame")
+        panel_head.pack(fill="x", pady=(0, round(8 * s)))
+        self.panel_title = ttk.Label(panel_head, text="", style="CardStrong.TLabel")
+        self.panel_title.pack(side="left")
+        self.panel_close = ActionButton(panel_head, "접기", command=lambda: self.toggle_panel(None), kind="Ghost",
+                                        icon_name="chevron_up", icon_size=14)
+        self.panel_close.pack(side="right")
         self.panel_frames = {key: ttk.Frame(self.panel, style="Surface.TFrame") for key in self.chips}
-        close = ActionButton(self.panel, "접기", command=lambda: self.toggle_panel(None), kind="Ghost")
-        close.place(relx=1, x=0, y=0, anchor="ne")
         self._build_league(self.panel_frames["league"])
         self._build_position(self.panel_frames["position"])
         self._build_nationality(self.panel_frames["nat"])
@@ -117,15 +132,15 @@ class SearchView(ttk.Frame):
         self.forward_btn = ActionButton(head, "방금 본 커리어", command=lambda: app.show_career(), kind="Link")
         self.forward_btn.pack(side="right", padx=(0, round(12 * s)))
         columns = (
-            ("name", "선수", 150, True), ("pos", "포지션", 104), ("nat", "국적", 104, True),
-            ("age", "나이", 46), ("club", "소속", 150, True), ("tenure", "재직 기간", 290),
-            ("value", "시장가치", 78), ("peak", "최고 가치", 78), ("star", "관심", 46),
+            ("name", "선수", 170, True), ("pos", "포지션", 88), ("nat", "국적", 100, True),
+            ("age", "나이", 44), ("club", "소속", 140, True), ("tenure", "재직 기간", 290),
+            ("value", "시장가치", 72), ("peak", "최고 가치", 76), ("star", "관심", 42),
         )
         self.tree = make_tree(results, columns, height=8, left=("name", "pos", "nat", "club", "tenure"),
-                              center=("age", "star"), tree_column=("", 50), style="Players.Treeview", pad=(0, 0))
+                              center=("age", "star"), style="Players.Treeview", pad=(0, 0))
         self.all_columns = ("name", "pos", "club", "tenure", "nat", "age", "value", "peak", "star")
         for col in ("name", "club"):         # 재직 기간 열이 붙어도 이름·소속이 읽히게
-            self.tree.column(col, minwidth=round(120 * s))
+            self.tree.column(col, minwidth=round(96 * s))
         self.base_widths = {c[0]: round(c[2] * s) for c in columns}
         self.tenure_visible = self.compact = False
         self.show_tenure(False)
@@ -146,16 +161,16 @@ class SearchView(ttk.Frame):
         self.empty.place(relx=0.5, rely=0.4, anchor="center")
 
         # --- 아래: 주요 포지션 / 시즌 기록 ---------------------------------------------------------
-        lower = ttk.Frame(self)
+        self.lower = lower = ttk.Frame(self)
         lower.grid(row=4, column=0, sticky="nsew", pady=(gap, 0))
         lower.columnconfigure(0, weight=4, uniform="lower")
         lower.columnconfigure(1, weight=6, uniform="lower")
         pitch_card = Card(lower, padding=(18, 14))
         pitch_card.grid(row=0, column=0, sticky="nsew", padx=(0, gap))
-        pitch_head = pitch_card.header("주요 포지션", pady=6)
-        self.pitch_note = ttk.Label(pitch_head, text="", style="CardMuted.TLabel")
-        self.pitch_note.pack(side="right")
-        self.pitch = MiniPitch(pitch_card, font=(app.fonts.num, 10, "bold"), height=150)
+        pitch_card.header("주요 포지션", pady=6)
+        self.pitch_note = ttk.Label(pitch_card, text="", style="CardMuted.TLabel", anchor="center")
+        self.pitch_note.pack(side="bottom", fill="x", pady=(round(4 * s), 0))     # 좁아도 제목 줄을 밀어내지 않게 아래에
+        self.pitch = MiniPitch(pitch_card, font=(app.fonts.num, 10, "bold"), height=140)
         self.pitch.pack(fill="both", expand=True)
         bars_card = Card(lower, padding=(18, 14))
         bars_card.grid(row=0, column=1, sticky="nsew")
@@ -174,34 +189,61 @@ class SearchView(ttk.Frame):
         self.career_btn = self.detail.career_btn
         app.favourite_listeners.append(self.refresh_stars)
         self.refresh_chips()
+        self.set_filters_open(False)        # 걸린 조건이 없으면 필터는 접힌 채로 시작한다
+        self.bind("<Configure>", lambda _e: self._schedule_fit(), add="+")
+
+    # --- 높이 맞추기: 창이 낮으면 아래 두 카드를 접어 선수 목록이 사라지지 않게 한다 --------------------------
+    def _schedule_fit(self):
+        if self._fit_after is None:
+            self._fit_after = self.after_idle(self.fit_rows)
+
+    def fit_rows(self):
+        self._fit_after = None
+        s = self.scale
+        rows = [self.name_entry.master.master]                   # 검색 줄
+        if self.filters_open:
+            rows.append(self.chip_row)
+        elif self.summary_label.cget("text"):
+            rows.append(self.summary)
+        if self.open_panel:
+            rows.append(self.panel)
+        need = sum(w.winfo_reqheight() + round(12 * s) for w in rows)
+        need += round(RESULTS_MIN_HEIGHT * s) + self.lower.winfo_reqheight() + round(32 * s)
+        show = self.winfo_height() >= need
+        if show != bool(self.lower.winfo_manager()):
+            if show:
+                self.lower.grid()
+            else:
+                self.lower.grid_remove()
 
     # --- 필터 패널 ---------------------------------------------------------------------------
-    def _label(self, parent, text, **grid):
-        ttk.Label(parent, text=text, style="CardMuted.TLabel").grid(sticky="w", pady=(0, round(4 * self.scale)),
-                                                                    **grid)
+    def _field(self, flow, text, widget_factory):
+        """패널의 '라벨 + 입력' 한 묶음. Flow 가 너비에 맞춰 줄을 바꾼다."""
+        group = ttk.Frame(flow, style="Surface.TFrame")
+        ttk.Label(group, text=text, style="CardMuted.TLabel").pack(anchor="w", pady=(0, round(4 * self.scale)))
+        widget = widget_factory(group)
+        widget.pack(anchor="w")
+        flow.add(group, gap=18)
+        return widget
 
     def _build_league(self, frame):
         """거쳐 간 구단: 리그를 고른 뒤 구단을 고르거나, 구단 이름으로 찾는다. 직접 고른 구단이 이름 검색보다 우선한다."""
         s = self.scale
-        pad = (0, round(18 * s))
-        self._label(frame, "리그 (거쳐 간 구단)", row=0, column=0)
+        flow = Flow(frame, gap=18, row_gap=10, style="Surface.TFrame")
+        flow.pack(fill="x")
         self.league = tk.StringVar(value=logic.LEAGUE_ALL)
         self.league_items = logic.league_options(self.app.leagues)
-        self.league_box = ttk.Combobox(frame, textvariable=self.league, state="readonly", width=32,
-                                       values=[label_ for label_, _ in self.league_items])
-        self.league_box.grid(row=1, column=0, sticky="w", padx=pad)
+        self.league_box = self._field(flow, "리그 (거쳐 간 구단)", lambda p: ttk.Combobox(
+            p, textvariable=self.league, state="readonly", width=30, values=[label_ for label_, _ in self.league_items]))
         self.league_box.bind("<<ComboboxSelected>>", lambda _e: self.on_league())
         self.club_cache: dict[str, list[dict]] = {}
         self.club_items: list[tuple[str, int | None]] = [(logic.CLUB_ALL, None)]
-        self._label(frame, "구단", row=0, column=1)
         self.club_pick = tk.StringVar(value=logic.CLUB_ALL)
-        self.club_box = ttk.Combobox(frame, textvariable=self.club_pick, state="disabled", width=26,
-                                     values=[logic.CLUB_ALL])
-        self.club_box.grid(row=1, column=1, sticky="w", padx=pad)
+        self.club_box = self._field(flow, "구단", lambda p: ttk.Combobox(
+            p, textvariable=self.club_pick, state="disabled", width=24, values=[logic.CLUB_ALL]))
         self.club_box.bind("<<ComboboxSelected>>", lambda _e: self.refresh_club_note())
-        self._label(frame, "구단 이름으로 찾기", row=0, column=2)
-        self.club_field = SearchField(frame, self.club, placeholder="예: Liverpool", on=theme.CARD, width=18, pady=4)
-        self.club_field.grid(row=1, column=2, sticky="w")
+        self.club_field = self._field(flow, "구단 이름으로 찾기", lambda p: SearchField(
+            p, self.club, placeholder="예: Liverpool", on=theme.CARD, width=16, pady=4))
         self.club_entry = self.club_field.entry
         self.club_auto = Autocomplete(
             self.club_entry, self.app, min_chars=2, render=lambda item: item["name"], anchor=self.club_field,
@@ -209,15 +251,16 @@ class SearchView(ttk.Frame):
             on_accept=lambda item: self.club.set(item["name"]))
         self.entries.append(self.club_entry)
         self.club_note = ttk.Label(frame, text="", style="CardMuted.TLabel")
-        self.club_note.grid(row=2, column=0, columnspan=3, sticky="w", pady=(round(8 * s), 0))
+        self.club_note.pack(anchor="w", pady=(round(10 * s), 0))
         self.club.trace_add("write", lambda *_: self.refresh_club_note())
         self.refresh_club_note()
 
     def _build_position(self, frame):
         """포메이션 -> 자리 고르기 (선수 등록 주 포지션 기준)."""
         s = self.scale
-        side = ttk.Frame(frame, style="Surface.TFrame")
-        side.pack(side="left", anchor="n", padx=(0, round(24 * s)))
+        flow = Flow(frame, gap=24, row_gap=12, style="Surface.TFrame")
+        flow.pack(fill="x")
+        side = ttk.Frame(flow, style="Surface.TFrame")
         ttk.Label(side, text="포메이션", style="CardMuted.TLabel").pack(anchor="w", pady=(0, round(4 * s)))
         self.formation_box = ttk.Combobox(side, textvariable=self.formation, state="readonly", width=14,
                                           values=(logic.NO_FORMATION, *logic.FORMATIONS))
@@ -229,8 +272,8 @@ class SearchView(ttk.Frame):
         self.clear_btn.pack(anchor="w")
         ttk.Label(side, text="선수 등록 주 포지션 기준.\n점을 눌러 여러 자리를 고릅니다.", style="CardMuted.TLabel",
                   justify="left").pack(anchor="w", pady=(round(14 * s), 0))
-        self.picker = PitchPicker(frame, self.app, on_change=self.refresh_picked, width=230)
-        self.picker.pack(side="left")
+        flow.add(side)
+        self.picker = flow.add(PitchPicker(flow, self.app, on_change=self.refresh_picked, width=230))
         self.refresh_picked()
 
     def _build_nationality(self, frame):
@@ -270,17 +313,62 @@ class SearchView(ttk.Frame):
         self.set_panel(None if key == self.open_panel else key)
 
     def set_panel(self, key):
+        if key and not self.filters_open:
+            self.set_filters_open(True)
         for name, frame in self.panel_frames.items():
             if name == key:
-                frame.pack(fill="x", padx=(0, round(60 * self.scale)))
+                frame.pack(fill="x")
             else:
                 frame.pack_forget()
         self.open_panel = key
         if key:
+            self.panel_title.configure(text=PANEL_TITLES[key])
             self.panel.grid(row=2, column=0, sticky="ew", pady=(round(12 * self.scale), 0))
         else:
             self.panel.grid_remove()
         self.refresh_chips()
+
+    def toggle_filters(self):
+        self.set_filters_open(not self.filters_open)
+
+    def set_filters_open(self, flag: bool):
+        """필터 칩 줄과 열린 패널을 펴거나 접는다. 접으면 걸린 조건만 한 줄 요약으로 남긴다."""
+        self.filters_open = flag
+        self.filter_btn.set_selected(flag)
+        if flag:
+            self.chip_row.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(round(12 * self.scale), 0))
+        else:
+            self.chip_row.grid_remove()
+            if self.open_panel:
+                self.set_panel(None)
+        self.refresh_summary()
+
+    def active_filters(self) -> list[str]:
+        """지금 걸린 조건의 칩 글 (요약 줄용)."""
+        mode, _ids, text = self.club_filter()
+        codes = self.picker.codes()
+        parts = []
+        if mode is not None:
+            parts.append(logic.league_chip_text(mode, league=self.league.get(), club=self.club_pick.get(),
+                                                text=text or ""))
+        if codes:
+            parts.append(logic.position_chip_text(codes))
+        if self.nat.get().strip():
+            parts.append(logic.nationality_chip_text(self.nat.get()))
+        if logic.age_filter_active(self.min_age.get(), self.max_age.get()):
+            parts.append(logic.age_chip_text(self.min_age.get(), self.max_age.get()))
+        if self.max_age.get().strip() == str(logic.U23_AGE) and not self.min_age.get().strip():
+            parts.append(f"{logic.U23_AGE}세 이하")       # '23세 이하' 칩 (최소 나이가 있으면 위의 범위 글에 들어 있다)
+        return parts
+
+    def refresh_summary(self):
+        text = "" if self.filters_open else logic.filter_summary(self.active_filters())
+        self.summary_label.configure(text=text)
+        if text:
+            self.summary.grid(row=1, column=0, columnspan=2, sticky="w", pady=(round(12 * self.scale), 0))
+        else:
+            self.summary.grid_remove()
+        self._schedule_fit()
 
     def refresh_chips(self):
         if not hasattr(self, "picker"):
@@ -299,6 +387,8 @@ class SearchView(ttk.Frame):
         for key, chip in self.chips.items():
             chip.configure(text=texts[key])
             chip.set_selected(active[key] or self.open_panel == key)
+        if hasattr(self, "summary"):
+            self.refresh_summary()
 
     def on_u23(self):
         if self.u23.get():
@@ -463,8 +553,7 @@ class SearchView(ttk.Frame):
             self.rows = {row["player_id"]: row for row in rows}
             for i, row in enumerate(rows):
                 pid = row["player_id"]
-                self.tree.insert("", "end", iid=str(pid), tags=(f"zebra{i % 2}",),
-                                 image=avatar_photo(self.tree, row["name"], 30, pid), values=(
+                self.tree.insert("", "end", iid=str(pid), tags=(f"zebra{i % 2}",), values=(
                     row["name"], logic.position_label(row["pos_group"], row["sub_position"]),
                     row["country_of_citizenship"] or "-",
                     "-" if row["age"] is None else str(row["age"]),

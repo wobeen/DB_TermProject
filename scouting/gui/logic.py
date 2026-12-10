@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import zlib
 from bisect import bisect_left
 from datetime import date, timedelta
 from typing import Iterable, Mapping
@@ -800,19 +799,10 @@ def data_badge(cutoff: Mapping) -> str:
     return f"데이터 기준 {day[:4]}.{day[5:7]}" if day else "데이터 기준 -"
 
 
-def initials(name: str | None) -> str:
-    """아바타 글자: 'Lamine Yamal' -> 'LY', 'Rodri' -> 'R', 'Heung-min Son' -> 'HS', '손흥민' -> '손'."""
-    words = [w for w in re.split(r"[\s\-]+", (name or "").strip()) if w and w[0].isalnum()]
-    if not words:
-        return "?"
-    if len(words) == 1:
-        return words[0][0].upper()
-    return (words[0][0] + words[-1][0]).upper()
-
-
-def avatar_index(key: object, size: int) -> int:
-    """아바타 색 번호: 같은 선수는 실행할 때마다 같은 색 (Python hash 는 실행마다 달라 crc32 를 쓴다)."""
-    return zlib.crc32(str(key).encode("utf-8")) % size if size > 0 else 0
+def filter_summary(parts: Iterable[str]) -> str:
+    """접힌 필터 줄에 보일 한 줄 요약: ['1.FSV Mainz 05', '23세 이하'] -> '필터: 1.FSV Mainz 05 · 23세 이하'. 없으면 ''."""
+    parts = [p for p in parts if p]
+    return "필터: " + " · ".join(parts) if parts else ""
 
 
 def position_caps(card: Mapping) -> str:

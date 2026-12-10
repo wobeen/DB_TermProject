@@ -43,9 +43,6 @@ STRIP = (PRIMARY, SECONDARY, YOUTH)       # 커리어 띠 블록 색 (번갈아 
 STRIP_TEXT = (WHITE, INK, INK)            # 블록 안 구단 이름 글씨 (대비 4.5:1 이상)
 FEE_MARK = INK                            # 이적료가 있는 이적 표시
 
-# 아바타(이니셜 원) 색. 흰 글씨와의 대비가 모두 4.5:1 이상인 중간 톤. 이름 해시로 고른다 (logic.avatar_index).
-AVATAR = ("#1A56DB", "#0E7490", "#6D28D9", "#B45309", "#047857", "#BE185D", "#4338CA", "#475569")
-
 # 선수 비교 시리즈 4색 (칩·선·표 머리 표시에 같은 색). 주색 파랑을 앞세우고, 두 명 비교에서 가장 멀리 떨어지는 호박색,
 # 하늘색, INK 를 더했다. 적록·청황 색각 이상 시뮬레이션(Machado 2009, 강도 1.0)에서 어느 두 색도 CIELAB ΔE 27 이상
 # 떨어진다(정상 시각 57). 색만으로 구분하지 않도록 시리즈마다 점 모양(SERIES_MARKERS, 글자 SERIES_GLYPHS)도 다르게 쓴다.
@@ -170,6 +167,7 @@ def configure_ttk(style, fonts: Fonts, display_scale: float, tree_linespace: int
                     padding=(round(10 * s), round(2 * s)))
     style.configure("Empty.TLabel", background=CARD, foreground=MUTED, font=body)
     style.configure("Status.TLabel", background=PAGE, foreground=MUTED, font=label)
+    style.configure("Summary.TLabel", background=PAGE, foreground=PRIMARY, font=fonts.semibold(10))
     # 사이드바
     style.configure("Brand.TLabel", background=CARD, foreground=PRIMARY, font=fonts.spec("brand"))
     style.configure("BrandSub.TLabel", background=CARD, foreground=MUTED, font=(fonts.ko, 8))
@@ -205,8 +203,8 @@ def configure_ttk(style, fonts: Fonts, display_scale: float, tree_linespace: int
     selected = dict(background=[("selected", PRIMARY_FILL)], foreground=[("selected", INK)])
     style.configure("Treeview", **tree_kw)
     style.map("Treeview", **selected)
-    # 검색·관심 선수 표: 아바타 그림이 들어가는 높은 행
-    style.configure("Players.Treeview", **{**tree_kw, "rowheight": round(max(tree_linespace * 2.1, 38 * s))})
+    # 검색·관심 선수 표: 참고 화면처럼 여유 있는 행
+    style.configure("Players.Treeview", **{**tree_kw, "rowheight": round(tree_linespace * 1.9)})
     style.map("Players.Treeview", **selected)
     style.configure("Season.Treeview", **{**tree_kw, "rowheight": round(tree_linespace * 1.5)})
     style.map("Season.Treeview", **selected)

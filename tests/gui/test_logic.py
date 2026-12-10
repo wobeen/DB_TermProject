@@ -377,18 +377,9 @@ def test_prospect_row_marks_missing_value():
     assert shown[5] == "-  " and shown[7] == "가치 없음  "
 
 
-def test_initials_and_avatar_colour_hashing():
-    assert logic.initials("Lamine Yamal") == "LY"
-    assert logic.initials("Heung-min Son") == "HS"
-    assert logic.initials("Rodri") == "R"
-    assert logic.initials("손흥민") == "손"
-    assert logic.initials("  ") == "?" and logic.initials(None) == "?"
-    assert logic.initials("Kylian Mbappé Lottin") == "KL"                   # 처음과 마지막 단어
-    # 같은 키는 언제나 같은 색 번호 (crc32, 실행마다 바뀌는 hash() 가 아님), 범위 안
-    assert logic.avatar_index(937958, 8) == logic.avatar_index("937958", 8)
-    assert all(0 <= logic.avatar_index(k, 8) < 8 for k in range(200))
-    assert len({logic.avatar_index(k, 8) for k in range(200)}) == 8         # 고르게 퍼진다
-    assert logic.avatar_index(1, 0) == 0
+def test_filter_summary_line():
+    assert logic.filter_summary(["1.FSV Mainz 05", "", "23세 이하"]) == "필터: 1.FSV Mainz 05 · 23세 이하"
+    assert logic.filter_summary([]) == "" and logic.filter_summary(["", None]) == ""
 
 
 def test_stat_tiles_use_latest_league_season():

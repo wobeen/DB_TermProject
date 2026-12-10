@@ -13,7 +13,7 @@ from matplotlib.patches import Rectangle
 from scouting.services import players
 from .. import logic, theme
 from ..common import clear_tree, make_tree
-from ..components import ActionButton, Avatar, Card, icon, scale_of
+from ..components import ActionButton, Card, icon, scale_of
 
 LEDGER_COLLAPSED = 5
 
@@ -79,8 +79,6 @@ class CareerView(ttk.Frame):
         # --- 프로필 카드: 아바타, 기본 정보, 현재/최고 가치 ----------------------------------------
         profile = Card(self, padding=(18, 14))
         profile.pack(fill="x", pady=(gap, 0))
-        self.avatar = Avatar(profile, size=52)
-        self.avatar.pack(side="left", padx=(0, round(18 * scale)))
         money = ttk.Frame(profile, style="Surface.TFrame")
         money.pack(side="right")
         ttk.Label(money, text="현재 가치", style="CardMuted.TLabel").grid(row=0, column=0, sticky="w")
@@ -280,7 +278,6 @@ class CareerView(ttk.Frame):
         self.first_appearance = first_appearance
         peak = logic.valuation_series(valuations)["peak"]
         age = "" if card["age"] is None else f" (만 {card['age']}세)"
-        self.avatar.set(card["name"], card["player_id"])
         values = {
             "생년월일": f"{card['date_of_birth'] or '-'}{age}",
             "국적": card["country_of_citizenship"] or "-",

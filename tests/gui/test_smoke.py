@@ -809,3 +809,129 @@ def test_u23_chip_sets_age_filter(career_path, tk_root):
         assert not s.u23.get() and s.chips["age"].cget("text") == "나이 전체"
     finally:
         _dispose(app)
+
+
+def _box(widget):
+    x, y = widget.winfo_rootx(), widget.winfo_rooty()
+    return x, y, x + widget.winfo_width(), y + widget.winfo_height()
+
+
+def _overlap(a, b):
+    return a[0] < b[2] and b[0] < a[2] and a[1] < b[3] and b[1] < a[3]
+
+
+def test_sidebar_collapse_gives_main_area_the_width(career_path, tk_root):
+    root = tk_root
+    _show(root)
+    app = ScoutingApp(root, career_path)
+    try:
+        root.update()
+        side_w, stage_w = app.side.winfo_width(), app.stage.winfo_width()
+        tree_w = app.search.tree.winfo_width()
+        app.sidebar_btn.invoke()                                            # 접기 (Ctrl+B 와 같다)
+        root.update()
+        assert app.sidebar_collapsed and app.side.winfo_width() < side_w / 2
+        assert app.stage.winfo_width() > stage_w + (side_w - app.side.winfo_width()) * 0.9   # 늘어난 폭을 본문이 쓴다
+        assert app.search.tree.winfo_width() > tree_w                       # 표도 다시 배치된다
+        item = app.nav_items["search"]
+        assert item.compact and item.cget("text") == "" and item.active and item.text() == "선수 검색"
+        assert not app.brand_text.winfo_ismapped()
+        app.nav_items["compare"].invoke()                                   # 접힌 채로 화면을 바꿔도 그대로
+        root.update()
+        assert app.sidebar_collapsed and app.nav_items["compare"].active
+        app.toggle_sidebar()
+        root.update()
+        assert not app.sidebar_collapsed and app.side.winfo_width() == side_w
+        assert app.nav_items["search"].cget("text").strip() == "선수 검색" and app.brand_text.winfo_ismapped()
+    finally:
+        _dispose(app)
+
+
+def test_filters_fold_away_and_show_a_summary(career_path, tk_root):
+    root = tk_root
+    _show(root)
+    app = ScoutingApp(root, career_path)
+    try:
+        s = app.search
+        root.update()
+        assert not s.filters_open and not s.chip_row.winfo_ismapped() and not s.summary.winfo_ismapped()
+        results_h = s.tree.winfo_height()
+        s.filter_btn.invoke()                                               # '필터' 토글: 칩 줄이 펼쳐진다
+        root.update()
+        assert s.filters_open and s.chip_row.winfo_ismapped() and s.filter_btn.instate(["selected"])
+        assert s.tree.winfo_height() < results_h                           # 칩 줄이 펴지면 목록 카드가 그만큼 낮아진다
+        s.chips["league"].invoke()
+        s.league.set("Premier League (England)")
+        s.on_league()
+        s.club_pick.set("Alpha FC")
+        s.refresh_club_note()
+        root.update()
+        assert s.panel.winfo_ismapped() and s.panel_close.winfo_ismapped()
+        s.filter_btn.invoke()                                               # 접으면 칩 줄과 패널이 함께 사라지고 요약만
+        root.update()
+        assert not s.chip_row.winfo_ismapped() and not s.panel.winfo_ismapped() and s.open_panel is None
+        assert s.summary.winfo_ismapped() and s.summary_label.cget("text") == "필터: Alpha FC"
+        s.u23_chip.invoke()
+        assert s.summary_label.cget("text") == "필터: Alpha FC · 23세 이하"
+        s.summary_reset.invoke()                                            # ✕ 초기화
+        root.update()
+        assert not s.summary.winfo_ismapped() and s.club_pick.get() == "리그 전체"
+        assert abs(s.tree.winfo_height() - results_h) <= 2                 # 목록 카드가 빈 높이를 다시 쓴다
+        s.chips["nat"].invoke()                                             # 칩이 접혀 있어도 패널을 열면 칩 줄이 펴진다
+        assert s.filters_open and s.open_panel == "nat"
+    finally:
+        _dispose(app)
+
+
+def test_league_panel_fields_never_clip_or_overlap(career_path, tk_root):
+    root = tk_root
+    _show(root)
+    app = ScoutingApp(root, career_path)
+    try:
+        s = app.search
+        scale = app.dpi / 96.0
+        s.chips["league"].invoke()
+        for width, height in ((1440, 900), (1100, 700)):                  # 기본 크기와 최소 크기(논리 px)
+            for collapsed in (False, True):
+                app.set_sidebar(collapsed)
+                root.geometry(f"{round(width * scale)}x{round(height * scale)}")
+                for _ in range(5):
+                    root.update()
+                panel = _box(s.panel)
+                groups = [w.master for w in (s.league_box, s.club_box, s.club_field)]
+                boxes = [_box(g) for g in groups] + [_box(s.panel_close), _box(s.club_note)]
+                for box in boxes:                                           # 패널 안에 다 들어간다
+                    assert panel[0] <= box[0] and box[2] <= panel[2] and panel[1] <= box[1] and box[3] <= panel[3], \
+                        (width, collapsed, box, panel)
+                for i, a in enumerate(boxes):                               # 서로 겹치지 않는다
+                    for b in boxes[i + 1:]:
+                        assert not _overlap(a, b), (width, collapsed, a, b)
+                for g in groups:                                            # 라벨도 잘리지 않는다
+                    label = g.winfo_children()[0]
+                    assert label.winfo_width() >= label.winfo_reqwidth()
+                # 낮은 창에서 패널이 열려도 선수 목록은 사라지지 않는다 (아래 두 카드를 먼저 접는다)
+                assert s.tree.winfo_ismapped() and s.tree.winfo_height() >= 120 * scale, (width, collapsed)
+    finally:
+        _dispose(app)
+
+
+def test_no_initials_avatars_anywhere(career_path, tk_root):
+    from scouting.gui import components, logic
+
+    root = tk_root
+    _show(root)
+    app = ScoutingApp(root, career_path)
+    try:
+        assert not hasattr(components, "Avatar") and not hasattr(logic, "initials")
+        s = app.search
+        s.nat.set("Korea, South")
+        s.search()
+        _wait(root, lambda: len(s.tree.get_children()) == 2)
+        assert [str(v) for v in s.tree.cget("show")] == ["headings"]           # 아바타용 #0 열이 없다
+        assert all(not s.tree.item(i, "image") for i in s.tree.get_children())
+        _wait(root, lambda: s.detail.player_id == 301)
+        assert not hasattr(s.detail, "avatar") and not hasattr(app.career, "avatar")
+        app.toggle_favourite(s.rows[301])
+        assert [str(v) for v in app.favourites_view.tree.cget("show")] == ["headings"]
+    finally:
+        _dispose(app)

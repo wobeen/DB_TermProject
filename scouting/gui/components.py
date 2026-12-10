@@ -1,4 +1,4 @@
-"""SCOUT NOTE component set: rounded cards, buttons, chips, search field, nav items, stat tiles, avatars.
+"""SCOUT NOTE component set: rounded cards, buttons, chips, search field, nav items, stat tiles, tooltips.
 
 Tkinter has no border-radius. Every rounded shape here is a small anti-aliased image (drawn 4x with Pillow and
 downsampled) used as a ttk 9-slice image element (`element_create(..., "image", border=r)`): ttk stretches the
@@ -7,7 +7,7 @@ selected, focus and disabled states come from ttk state maps. The stretched imag
 they sit on (page or card) painted outside the corners, because Tk alpha-blends translucent photos pixel by pixel
 and that made a full-window redraw take seconds. Hence every shape has a page and a card variant.
 
-Small icons and initials avatars are RGBA; Tk blends their alpha over whatever they sit on.
+Small icons are RGBA; Tk blends their alpha over whatever they sit on.
 """
 
 from __future__ import annotations
@@ -15,9 +15,9 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from PIL import Image, ImageDraw, ImageFont, ImageTk
+from PIL import Image, ImageDraw, ImageTk
 
-from . import logic, theme
+from . import theme
 
 SS = 4                    # 그림을 4배로 그린 뒤 줄여 가장자리를 부드럽게 한다
 _TRANSPARENT = (0, 0, 0, 0)
@@ -119,8 +119,9 @@ def render_icon(name: str, size: int, color: str) -> Image.Image:
             d.polygon(points, fill=c)
         else:
             d.line(points + points[:2], fill=c, width=round(w * 0.85), joint="curve")
-    elif name in ("chevron", "chevron_left", "chevron_right"):
+    elif name in ("chevron", "chevron_up", "chevron_left", "chevron_right"):
         shape = {"chevron": [(0.25, 0.38), (0.5, 0.63), (0.75, 0.38)],
+                 "chevron_up": [(0.25, 0.62), (0.5, 0.37), (0.75, 0.62)],
                  "chevron_left": [(0.6, 0.22), (0.35, 0.5), (0.6, 0.78)],
                  "chevron_right": [(0.4, 0.22), (0.65, 0.5), (0.4, 0.78)]}[name]
         d.line([P(*p) for p in shape], fill=c, width=w, joint="curve")
@@ -135,6 +136,9 @@ def render_icon(name: str, size: int, color: str) -> Image.Image:
         d.line([P(0.84, 0.2), P(0.84, 0.8)], fill=c, width=w)
         d.arc([*P(0.16, 0.38), *P(0.84, 0.62)], start=0, end=180, fill=c, width=w)
         d.arc([*P(0.16, 0.68), *P(0.84, 0.92)], start=0, end=180, fill=c, width=w)
+    elif name == "menu":
+        for y in (0.25, 0.5, 0.75):
+            d.line([P(0.16, y), P(0.84, y)], fill=c, width=w)
     elif name == "check":
         d.line([P(0.2, 0.52), P(0.42, 0.74), P(0.8, 0.3)], fill=c, width=round(w * 1.3), joint="curve")
     elif name == "ball":
@@ -167,45 +171,6 @@ def icon(widget, name: str, size: float, color: str) -> ImageTk.PhotoImage:
     """논리 px 크기의 아이콘 (화면 배율을 곱한다)."""
     px = max(8, round(size * scale_of(widget)))
     return _photo(widget, ("icon", name, px, color), lambda: render_icon(name, px, color))
-
-
-_FONT_PATHS: dict = {}
-
-
-def _avatar_font(px: int):
-    """이니셜용 굵은 글꼴 (한글 이니셜도 그릴 수 있게 맑은 고딕 Bold 를 먼저)."""
-    if "path" not in _FONT_PATHS:
-        from matplotlib import font_manager
-
-        path = None
-        for family in ("Malgun Gothic", "Segoe UI", "DejaVu Sans"):
-            try:
-                path = font_manager.findfont(font_manager.FontProperties(family=family, weight="bold"),
-                                             fallback_to_default=False)
-                break
-            except ValueError:
-                continue
-        _FONT_PATHS["path"] = path
-    path = _FONT_PATHS["path"]
-    return ImageFont.truetype(path, px) if path else ImageFont.load_default()
-
-
-def render_avatar(text: str, size: int, color: str) -> Image.Image:
-    S = size * SS
-    image = Image.new("RGBA", (S, S), _TRANSPARENT)
-    d = ImageDraw.Draw(image)
-    d.ellipse([0, 0, S - 1, S - 1], fill=_rgba(color))
-    font = _avatar_font(round(S * (0.4 if len(text) > 1 else 0.46)))
-    d.text((S / 2, S / 2 + S * 0.01), text, font=font, fill=_rgba(theme.WHITE), anchor="mm")
-    return image.resize((size, size), Image.LANCZOS)
-
-
-def avatar_photo(widget, name: str | None, size: float, key: object = None) -> ImageTk.PhotoImage:
-    """이니셜 원 아바타. key(보통 player_id)로 색을 고른다: 같은 선수는 언제나 같은 색."""
-    px = max(12, round(size * scale_of(widget)))
-    text = logic.initials(name)
-    color = theme.AVATAR[logic.avatar_index(key if key is not None else name, len(theme.AVATAR))]
-    return _photo(widget, ("avatar", text, color, px), lambda: render_avatar(text, px, color))
 
 
 # --- ttk 스타일 ------------------------------------------------------------------------------------
@@ -453,8 +418,52 @@ class SearchField(ttk.Frame):
             self.hint.place(in_=self.entry, x=round(2 * scale_of(self)), rely=0.5, anchor="w")
 
 
+class Tooltip:
+    """위젯 위에 잠시 머물면 뜨는 작은 설명 (접힌 사이드바의 아이콘 메뉴). enabled() 가 False 면 띄우지 않는다."""
+
+    DELAY_MS = 400
+
+    def __init__(self, widget, text, *, enabled=lambda: True):
+        self.widget, self.text, self.enabled = widget, text, enabled
+        self.tip = None
+        self.after_id = None
+        widget.bind("<Enter>", lambda _e: self._schedule(), add="+")
+        for event in ("<Leave>", "<ButtonPress>", "<Unmap>", "<Destroy>"):
+            widget.bind(event, lambda _e: self.hide(), add="+")
+
+    def _schedule(self):
+        self.hide()
+        if self.enabled():
+            self.after_id = self.widget.after(self.DELAY_MS, self.show)
+
+    def show(self):
+        self.after_id = None
+        if not self.widget.winfo_ismapped():
+            return
+        s = scale_of(self.widget)
+        self.tip = tk.Toplevel(self.widget)
+        self.tip.overrideredirect(True)
+        self.tip.attributes("-topmost", True)
+        tk.Label(self.tip, text=self.text() if callable(self.text) else self.text, background=theme.INK,
+                 foreground=theme.WHITE, padx=round(8 * s), pady=round(4 * s), font=("TkDefaultFont", 9)).pack()
+        x = self.widget.winfo_rootx() + self.widget.winfo_width() + round(6 * s)
+        y = self.widget.winfo_rooty() + (self.widget.winfo_height() - self.tip.winfo_reqheight()) // 2
+        self.tip.geometry(f"+{x}+{y}")
+
+    def hide(self):
+        if self.after_id is not None:
+            self.widget.after_cancel(self.after_id)
+            self.after_id = None
+        if self.tip is not None:
+            self.tip.destroy()
+            self.tip = None
+
+
 class NavItem(ttk.Button):
-    """사이드바 메뉴 한 줄: 아이콘 + 글. 활성(selected)이면 옅은 파란 알약 바탕에 파란 글씨."""
+    """사이드바 메뉴 한 줄: 아이콘 + 글. 활성(selected)이면 옅은 파란 알약 바탕에 파란 글씨.
+
+    접힌 사이드바(compact)에서는 아이콘만 보이고, 글은 마우스를 올리면 툴팁으로 나온다.
+    """
 
     def __init__(self, parent, text: str, icon_name: str, command=None):
         ink = icon(parent, icon_name, 20, theme.INK)
@@ -462,6 +471,9 @@ class NavItem(ttk.Button):
         super().__init__(parent, text="  " + text, command=command, style="Nav.TButton", image=(ink, "selected", blue),
                          compound="left")
         self.title = text
+        self.label = text
+        self.compact = False
+        self.tooltip = Tooltip(self, lambda: self.label, enabled=lambda: self.compact)
 
     @property
     def active(self) -> bool:
@@ -471,10 +483,18 @@ class NavItem(ttk.Button):
         self.state(["selected" if flag else "!selected"])
 
     def set_text(self, text: str) -> None:
-        self.configure(text="  " + text)
+        self.label = text
+        self._render()
+
+    def set_compact(self, flag: bool) -> None:
+        self.compact = flag
+        self._render()
+
+    def _render(self):
+        self.configure(text="" if self.compact else "  " + self.label, compound="image" if self.compact else "left")
 
     def text(self) -> str:
-        return str(self.cget("text")).strip()
+        return self.label
 
 
 class StatTile(ttk.Frame):
@@ -495,18 +515,54 @@ class StatTile(ttk.Frame):
             self.label.configure(text=label)
 
 
-class Avatar(ttk.Label):
-    """이니셜 원 아바타 (사진이 없으므로 꾸며 내지 않는다)."""
+class Flow(ttk.Frame):
+    """자식을 왼쪽부터 늘어놓고, 너비가 모자라면 다음 줄로 넘기는 틀 (필터 칩 줄, 필터 패널의 입력 칸).
 
-    def __init__(self, parent, size: float = 40, *, style: str = "Card.TLabel"):
-        super().__init__(parent, style=style)
-        self.size = size
+    창 너비가 어떻든 칸이 잘리거나 겹치지 않게 한다. 자식은 add() 로 더하고, 이 틀은 grid/pack 으로 가로를 채운다.
+    """
 
-    def set(self, name: str | None, key: object = None) -> None:
-        if name:
-            self.configure(image=avatar_photo(self, name, self.size, key))
-        else:
-            self.configure(image="")
+    def __init__(self, parent, *, gap: float = 10, row_gap: float = 10, style: str = "TFrame"):
+        s = scale_of(parent)
+        super().__init__(parent, style=style, height=1)
+        self.gap, self.row_gap = round(gap * s), round(row_gap * s)
+        self.items: list[tuple] = []
+        self._pending = None
+        self.bind("<Configure>", lambda _e: self._schedule(), add="+")
+
+    def add(self, widget, *, gap: float | None = None):
+        """gap: 앞 칸과의 간격(논리 px). 없으면 기본 간격."""
+        self.items.append((widget, None if gap is None else round(gap * scale_of(self))))
+        widget.bind("<Configure>", lambda _e: self._schedule(), add="+")
+        self._schedule()
+        return widget
+
+    def _schedule(self):
+        if self._pending is None:
+            self._pending = self.after_idle(self.reflow)
+
+    def reflow(self):
+        self._pending = None
+        width = self.winfo_width() if self.winfo_ismapped() else 10 ** 6
+        rows, row, x = [], [], 0
+        for widget, gap in self.items:
+            w = widget.winfo_reqwidth()
+            step = (self.gap if gap is None else gap) if row else 0
+            if row and x + step + w > width:
+                rows.append(row)
+                row, x, step = [], 0, 0
+            row.append((widget, x + step))
+            x += step + w
+        if row:
+            rows.append(row)
+        y = 0
+        for row in rows:
+            height = max(widget.winfo_reqheight() for widget, _x in row)
+            for widget, x in row:
+                widget.place(x=x, y=y + (height - widget.winfo_reqheight()) // 2)
+            y += height + self.row_gap
+        total = max(1, y - self.row_gap if rows else 1)
+        if int(self.cget("height")) != total:
+            self.configure(height=total)
 
 
 class Badge(ttk.Frame):

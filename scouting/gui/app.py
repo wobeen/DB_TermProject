@@ -13,12 +13,13 @@ from scouting.cli.main import describe_db_error
 from scouting.services import players
 from . import components, logic, theme
 from .common import BackgroundJobs, friendly_error
-from .components import Badge, NavItem, divider, icon
+from .components import ActionButton, Badge, NavItem, Tooltip, divider, icon
 from .dpi import configure_tk_scaling, enable_dpi_awareness
 
 enable_dpi_awareness()
 
 SIDEBAR_W = 232
+SIDEBAR_RAIL_W = 76               # 접힌 사이드바: 아이콘만
 
 
 class ScoutingApp:
@@ -53,19 +54,28 @@ class ScoutingApp:
         self.favourites: dict[int, dict] = {}
         self.favourite_listeners: list = []
 
-        # --- 사이드바: 로고, 메뉴 -------------------------------------------------------------------
-        side = ttk.Frame(root, style="Side.TFrame", width=round(SIDEBAR_W * s))
+        # --- 사이드바: 접기 단추, 로고, 메뉴 (Ctrl+B 로 아이콘만 남긴 좁은 레일로 접힌다) ----------------------
+        self.side = side = ttk.Frame(root, style="Side.TFrame", width=round(SIDEBAR_W * s))
         side.pack(side="left", fill="y")
         side.pack_propagate(False)
         divider(root, vertical=True, height=1).pack(side="left", fill="y")
-        brand = ttk.Frame(side, style="Side.TFrame")
-        brand.pack(fill="x", padx=round(22 * s), pady=(round(26 * s), 0))
-        ttk.Label(brand, image=icon(root, "ball", 44, theme.PRIMARY), style="Brand.TLabel").pack(side="left")
-        ttk.Label(brand, text=logic.BRAND.replace(" ", "\n"), style="Brand.TLabel", justify="left").pack(
-            side="left", padx=(round(12 * s), 0))
-        ttk.Label(side, text=logic.BRAND_SUB, style="BrandSub.TLabel").pack(anchor="w", padx=round(22 * s),
-                                                                           pady=(round(10 * s), 0))
-        divider(side, vertical=False).pack(fill="x", padx=round(22 * s), pady=round(18 * s))
+        top = ttk.Frame(side, style="Side.TFrame")
+        top.pack(fill="x", padx=round(12 * s), pady=(round(12 * s), 0))
+        self.sidebar_btn = ActionButton(top, kind="Ghost", icon_name="menu", icon_color=theme.MUTED, icon_size=18,
+                                        command=self.toggle_sidebar)
+        self.sidebar_btn.pack(anchor="e")
+        Tooltip(self.sidebar_btn, lambda: "사이드바 펼치기 (Ctrl+B)" if self.sidebar_collapsed
+                else "사이드바 접기 (Ctrl+B)")
+        self.brand = ttk.Frame(side, style="Side.TFrame")
+        self.brand.pack(fill="x", padx=round(22 * s), pady=(round(6 * s), 0))
+        ttk.Label(self.brand, image=icon(root, "ball", 44, theme.PRIMARY), style="Brand.TLabel").pack(side="left")
+        self.brand_text = ttk.Label(self.brand, text=logic.BRAND.replace(" ", "\n"), style="Brand.TLabel",
+                                    justify="left")
+        self.brand_text.pack(side="left", padx=(round(12 * s), 0))
+        self.brand_sub = ttk.Label(side, text=logic.BRAND_SUB, style="BrandSub.TLabel")
+        self.brand_sub.pack(anchor="w", padx=round(22 * s), pady=(round(10 * s), 0))
+        self.side_rule = divider(side, vertical=False)
+        self.side_rule.pack(fill="x", padx=round(22 * s), pady=round(18 * s))
         self.nav_items: dict[str, NavItem] = {}
         commands = {"search": self.show_search, "prospects": self.show_prospects, "compare": self.show_compare,
                     "favourites": self.show_favourites}
@@ -73,6 +83,9 @@ class ScoutingApp:
             item = NavItem(side, text, icon_name, command=commands[key])
             item.pack(fill="x", padx=round(12 * s), pady=(0, round(6 * s)))
             self.nav_items[key] = item
+        self.sidebar_collapsed = False     # 이번 실행 동안 기억한다
+        for sequence in ("<Control-b>", "<Control-B>"):
+            root.bind(sequence, lambda _e: self.toggle_sidebar() or "break")
         self.origin = "search"            # 커리어 화면의 '돌아가기'가 갈 곳
         self.current = "search"
 
@@ -113,6 +126,29 @@ class ScoutingApp:
         theme.configure_ttk(style, self.fonts, display_scale, body.metrics("linespace"))
         components.install_styles(root, self.fonts, display_scale)
         self.tree_font = body
+
+    # --- 사이드바 접기 ------------------------------------------------------------
+    def toggle_sidebar(self):
+        self.set_sidebar(not self.sidebar_collapsed)
+
+    def set_sidebar(self, collapsed: bool):
+        """접으면 아이콘만 남긴 좁은 레일(활성 메뉴 강조와 툴팁은 그대로). 본문은 pack 이라 늘어난 폭을 바로 쓴다."""
+        s = self.dpi / 96.0
+        self.sidebar_collapsed = collapsed
+        self.side.configure(width=round((SIDEBAR_RAIL_W if collapsed else SIDEBAR_W) * s))
+        self.sidebar_btn.pack_configure(anchor="center" if collapsed else "e")
+        pad = round((16 if collapsed else 22) * s)
+        if collapsed:
+            self.brand_text.pack_forget()
+            self.brand_sub.pack_forget()
+            self.brand.pack_configure(fill="none", padx=0)
+        else:
+            self.brand.pack_configure(fill="x", padx=pad)
+            self.brand_text.pack(side="left", padx=(round(12 * s), 0))
+            self.brand_sub.pack(anchor="w", padx=pad, pady=(round(10 * s), 0), after=self.brand)
+        self.side_rule.pack_configure(padx=pad)
+        for item in self.nav_items.values():
+            item.set_compact(collapsed)
 
     # --- navigation -------------------------------------------------------
     def _mark_nav(self, key):

@@ -9,7 +9,7 @@ from tkinter import ttk
 
 from .. import logic, theme
 from ..common import clear_tree, make_tree
-from ..components import ActionButton, Card, PrimaryButton, avatar_photo, scale_of
+from ..components import ActionButton, Card, PrimaryButton, scale_of
 
 
 class FavouritesView(ttk.Frame):
@@ -28,10 +28,10 @@ class FavouritesView(ttk.Frame):
         self.remove_btn = ActionButton(head, "관심 해제", command=self.remove_selected, kind="Ghost",
                                        icon_name="star_fill", icon_color=theme.PRIMARY, icon_size=16)
         self.remove_btn.pack(side="right", padx=(0, round(8 * s)))
-        columns = (("name", "선수", 200, True), ("pos", "포지션", 120), ("club", "소속", 200, True),
+        columns = (("name", "선수", 240, True), ("pos", "포지션", 120), ("club", "소속", 200, True),
                    ("nat", "국적", 140, True), ("age", "나이", 56), ("value", "시장가치", 96), ("star", "관심", 56))
         self.tree = make_tree(card, columns, height=10, left=("name", "pos", "club", "nat"), center=("age", "star"),
-                              tree_column=("", 50), style="Players.Treeview", pad=(0, 0))
+                              style="Players.Treeview", pad=(0, 0))
         self.tree.tag_configure("zebra1", background=theme.ZEBRA)
         self.tree.bind("<Double-1>", self.on_double)
         self.tree.bind("<Return>", lambda _e: self.open_selected())
@@ -53,8 +53,7 @@ class FavouritesView(ttk.Frame):
         selected = self.selected_pid()
         clear_tree(self.tree)
         for i, (pid, info) in enumerate(self.app.favourites.items()):
-            self.tree.insert("", "end", iid=str(pid), tags=(f"zebra{i % 2}",),
-                             image=avatar_photo(self.tree, info["name"], 30, pid), values=logic.favourite_row(info))
+            self.tree.insert("", "end", iid=str(pid), tags=(f"zebra{i % 2}",), values=logic.favourite_row(info))
         self.count.configure(text=f"{len(self.app.favourites)}명")
         if self.app.favourites:
             self.empty.place_forget()

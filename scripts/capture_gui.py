@@ -1,6 +1,9 @@
 """Capture the redesigned GUI (SCOUT NOTE) at 1600x1000 logical pixels from a copy of the real DB, DPI-aware.
 
-Writes data/tasks/redesign_{search,career,undervalued,compare,favourites}.png.
+Writes data/tasks/redesign_{search,career,undervalued,compare,favourites}.png and the search view in more states:
+redesign_search_filters.png (filters open, league panel showing), redesign_search_collapsed.png (filters folded to
+a one-line summary), redesign_search_sidebar.png (sidebar collapsed to the icon rail) and redesign_search_narrow.png
+(league panel at the minimum 1100x700 logical window).
 
 The window is rendered at a fixed 1.5x scale (144 dpi) so that 1600x1000 logical pixels (2400x1500 physical) fit on
 the screen even when the monitor runs at 200 %, where 1600x1000 logical would be larger than the display.
@@ -118,7 +121,20 @@ def main(argv=None):
         search.tree.see(target)
         wait(root, lambda: search.detail.player_id == int(target) and search.bars.data["seasons"])
         if "search" in only:
+            search.set_filters_open(True)
             capture(root, "search")
+            search.set_panel("league")
+            capture(root, "search_filters")
+            search.set_filters_open(False)
+            capture(root, "search_collapsed")
+            app.set_sidebar(True)
+            capture(root, "search_sidebar")
+            app.set_sidebar(False)
+            root.geometry(f"{round(1100 * scale)}x{round(700 * scale)}")
+            search.set_panel("league")
+            capture(root, "search_narrow")
+            search.set_filters_open(False)
+            root.geometry(f"{round(LOGICAL[0] * scale)}x{round(LOGICAL[1] * scale)}")
 
         if "career" in only:
             search.open_selected()
